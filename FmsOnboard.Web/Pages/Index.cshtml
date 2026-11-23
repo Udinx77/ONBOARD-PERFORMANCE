@@ -12,48 +12,43 @@
   <script src="/js/signalr.min.js"></script>
   <style>
     :root {
-      --bg-canvas: #000000;
-      --bg-topbar: #313131;
-      --bg-card: #3a3a3a;
-      --bg-card-hover: #3b3b3b;
-      --border-subtle: rgba(133, 133, 133, 0.658);
-      --border-hover: rgba(148, 163, 184, 0.26);
+      --bg-canvas: #0b0c0e;
+      --bg-topbar: #14161a;
+      --bg-card: #191b20;
+      --bg-card-hover: #21242b;
+      --border-subtle: #2b2e36;
+      --border-hover: #434854;
 
-      --text-primary: #ffffff;
-      --text-secondary: #ffffff;
-      --text-muted: #ffffff;
+      --text-primary: #f4f4f6;
+      --text-secondary: #d4d7de;
+      --text-muted: #9499a6;
 
-      --accent: #6d6d6d;
-      --accent-ink: #ffffff;
+      --accent: #38bdf8;
+      --accent-ink: #04131c;
 
-      --ok: #2dff37;
-      --ok-soft: rgba(68, 170, 0, 0.671);
-      --ok-border: rgba(52, 211, 20, 0.836);
-      --ok-text: #9aff86;
+            --ok-bg: #3f3f3f;
+      --ok-border: #64bb00;
+      --ok-text: #bbf7d0;
 
-      --warn: #fff126;
-      --warn-soft: rgba(161, 137, 0, 0.644);
-      --warn-border: rgba(209, 188, 0, 0.822);
-      --warn-text: #ffeb55;
+      --warn-bg: #5c4600;
+      --warn-border: #b89c00;
+      --warn-text: #fef08a;
 
-      --orange: #ff7a1a;
-      --orange-soft: rgba(170, 71, 0, 0.671);
-      --orange-border: rgba(249, 116, 22, 0.822);
-      --orange-text: #ffb765;
+      --orange-bg: #ff7300;
+      --orange-border: #ffffff;
+      --orange-text: #fed7aa;
 
-      --crit: #fc2020;
-      --crit-soft: rgba(199, 0, 0, 0.774);
-      --crit-border: rgba(226, 0, 0, 0.925);
-      --crit-text: #ff5f5f;
+      --crit-bg: #a80000;
+      --crit-border: #ffffff;
+      --crit-text: #fecdd3;
 
-      --bd-tone: #38bdf8;
-      --bd-soft: rgba(56, 189, 248, 0.16);
-      --bd-border: rgba(56, 189, 248, 0.42);
+      --bd-bg: #112d3a;
+      --bd-border: #38bdf8;
       --bd-text: #bae6fd;
 
-      --neutral-soft: rgba(148, 163, 184, 0.10);
-      --neutral-border: rgba(148, 163, 184, 0.24);
-      --neutral-text: #94a3b8;
+      --neutral-bg: #22252d;
+      --neutral-border: #4b5262;
+      --neutral-text: #cbd5e1;
 
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -84,113 +79,49 @@
       border-right: 1px solid var(--border-subtle);
       display: flex;
       flex-direction: column;
-      transition: width 0.18s ease;
-      overflow: hidden;
-    }
-    .sidebar.expanded {
-      width: 224px;
-    }
-    .sidebar-top {
-      display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 5px;
-      min-height: 55px;
-      border-bottom: 1px solid var(--border-subtle);
-      flex-shrink: 0;
-    }
-    .sidebar-toggle {
-      width: 44px;
-      height: 44px;
-      flex-shrink: 0;
-      background: var(--bg-card);
-      color: var(--text-primary);
-      border: 1px solid var(--border-subtle);
-      border-radius: 7px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-    .sidebar-toggle:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--border-hover);
-    }
-    .sidebar-brand {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      color: var(--text-secondary);
-      white-space: nowrap;
-      opacity: 0;
-      transition: opacity 0.14s ease;
-    }
-    .sidebar.expanded .sidebar-brand {
-      opacity: 1;
+      padding: 8px 5px;
     }
     .sidebar-nav {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 8px 5px;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
     }
     .sidebar-link {
-      min-height: 44px;
-      padding: 0 12px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
       border-radius: 7px;
       border: 1px solid transparent;
       color: var(--text-secondary);
       text-decoration: none;
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
+      justify-content: center;
       cursor: pointer;
-      white-space: nowrap;
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     .sidebar-link:hover {
       background: var(--bg-card);
-      border-color: var(--border-subtle);
+      border-color: var(--border-hover);
       color: var(--text-primary);
     }
     .sidebar-link.active {
-      background: var(--bg-card);
+      background: var(--ok-bg);
       border-color: var(--ok-border);
       color: var(--ok-text);
-      font-weight: 700;
     }
     .sidebar-ico {
-      width: 18px;
-      height: 18px;
+      width: 19px;
+      height: 19px;
       flex-shrink: 0;
-    }
-    .sidebar-lbl {
-      font-size: 12px;
-      font-weight: 600;
-      opacity: 0;
-      transition: opacity 0.14s ease;
-    }
-    .sidebar.expanded .sidebar-lbl {
-      opacity: 1;
-    }
-    .sidebar-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      z-index: 40;
     }
     .app-main {
       margin-left: 54px;
       width: calc(100% - 54px);
       min-height: 100vh;
-      transition: margin-left 0.18s ease, width 0.18s ease;
-    }
-    body.sidebar-open .app-main {
-      margin-left: 224px;
-      width: calc(100% - 224px);
     }
 
     .topbar {
@@ -229,11 +160,10 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: var(--ok);
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+      background: #22c55e;
       flex-shrink: 0;
     }
-    .brand-dot.offline { background: var(--crit); box-shadow: 0 0 8px rgba(239, 68, 68, 0.55); }
+    .brand-dot.offline { background: #ef4444; }
     .status-live-label { color: var(--ok-text); font-weight: 700; }
     .status-live-label.offline { color: var(--crit-text); }
     .sub-caption {
@@ -242,27 +172,21 @@
       font-family: var(--font-mono);
     }
 
-    .header-right {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-    .nav-links { display: flex; align-items: center; gap: 6px; }
     .btn {
       background: var(--bg-card);
       color: var(--text-secondary);
       border: 1px solid var(--border-subtle);
       border-radius: 7px;
-      padding: 6px 11px;
+      padding: 6px 12px;
       font-family: var(--font-sans);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       text-decoration: none;
-      min-height: 32px;
+      min-height: 44px;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 5px;
       transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
     }
@@ -271,40 +195,6 @@
       color: var(--text-primary);
       background: var(--bg-card-hover);
     }
-
-    .kpi-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: 8px;
-      padding: 6px 14px;
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .kpi-main { display: flex; flex-direction: column; padding-right: 12px; border-right: 1px solid var(--border-subtle); }
-    .kpi-main-lbl { font-size: 10px; font-weight: 600; color: var(--text-secondary); }
-    .kpi-main-val {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 21px;
-      font-weight: 800;
-      line-height: 1.1;
-      color: var(--text-primary);
-    }
-    .kpi-subs { display: flex; align-items: center; gap: 12px; }
-    .kpi-mini { display: flex; flex-direction: column; }
-    .kpi-mini-lbl { font-size: 9.5px; color: var(--text-muted); font-weight: 600; }
-    .kpi-mini-val {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-top: 1px;
-    }
-    .kpi-mini-val.warn-txt { color: var(--crit-text); }
-    .kpi-mini-val.ok-txt { color: var(--ok-text); }
-    .kpi-updated { animation: flashBorder 0.7s ease; }
 
     .container {
       width: 100%;
@@ -317,10 +207,10 @@
 
     .alert-banner {
       display: none;
-      background: var(--crit-soft);
+      background: var(--crit-bg);
       border: 1px solid var(--crit-border);
       color: var(--crit-text);
-      padding: 8px 14px;
+      padding: 10px 14px;
       border-radius: 7px;
       font-size: 12px;
       font-weight: 600;
@@ -338,6 +228,7 @@
       border: 1px solid var(--border-subtle);
       border-radius: 9px;
       padding: 10px 14px;
+      min-height: 56px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -351,7 +242,7 @@
       border-color: var(--border-hover);
       transform: translateY(-1px);
     }
-    .sum-card.active-sum { border-color: rgba(234, 179, 8, 0.55); background: #161c28; }
+    .sum-card.active-sum { border-color: var(--accent); background: #142029; }
     .sum-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .sum-num {
       font-family: var(--font-mono);
@@ -399,22 +290,23 @@
       font-family: var(--font-sans);
       font-size: 12px;
       width: 215px;
-      min-height: 32px;
+      max-width: 100%;
+      min-height: 44px;
     }
     .search-box::placeholder { color: var(--text-muted); }
-    .search-box:focus { outline: none; border-color: rgba(234, 179, 8, 0.6); }
+    .search-box:focus { outline: none; border-color: var(--accent); }
 
     .chip {
       background: var(--bg-card);
       color: var(--text-secondary);
       border: 1px solid var(--border-subtle);
       border-radius: 7px;
-      padding: 5px 10px;
+      padding: 5px 11px;
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
-      min-height: 32px;
+      min-height: 44px;
       transition: all 0.14s ease;
     }
     .chip:hover { border-color: var(--border-hover); color: var(--text-primary); background: var(--bg-card-hover); }
@@ -460,22 +352,21 @@
     .group-count.breakdown { color: var(--bd-text); }
     .group-count.normal { color: var(--ok-text); }
 
-    /* Unit Card Grid */
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(182px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(194px, 1fr));
       gap: 8px;
       width: 100%;
     }
     .unit-card {
-      background:#2c2c2c ;
+      background: var(--bg-card);
       border: 1px solid var(--border-subtle);
-      border-radius: 9px;
-      padding: 8px 10px 9px;
+      border-radius: 8px;
+      padding: 9px 10px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
       transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease;
     }
     .unit-card:hover {
@@ -483,10 +374,10 @@
       border-color: var(--border-hover);
       transform: translateY(-1px);
     }
-    .unit-card.card-updated { animation: flashBorder 1.0s ease; }
+    .unit-card.card-updated { animation: flashBorder 0.9s ease; }
 
     @@keyframes flashBorder {
-      0% { border-color: rgb(212, 212, 212); }
+      0% { border-color: var(--accent); }
       100% { border-color: var(--border-subtle); }
     }
 
@@ -495,7 +386,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 5px;
-      min-height: 17px;
+      min-height: 18px;
     }
     .unit-name {
       font-family: var(--font-mono);
@@ -505,68 +396,85 @@
       letter-spacing: -0.01em;
       white-space: nowrap;
     }
+    .card-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .rto-pill {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      background: var(--crit-bg);
+      border: 1px solid var(--crit-border);
+      color: var(--crit-text);
+    }
+    .rto-pill.empty { display: none; }
     .delay-pill {
       font-family: var(--font-mono);
       font-size: 8.5px;
-      font-weight: 600;
+      font-weight: 700;
       padding: 1px 6px;
       border-radius: 4px;
-      max-width: 88px;
+      max-width: 80px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      background: var(--crit-soft);
+      background: var(--crit-bg);
       border: 1px solid var(--crit-border);
       color: var(--crit-text);
     }
     .delay-pill.warn {
-      background: var(--warn-soft);
+      background: var(--warn-bg);
       border-color: var(--warn-border);
       color: var(--warn-text);
     }
     .delay-pill.bd {
-      background: var(--bd-soft);
+      background: var(--bd-bg);
       border-color: var(--bd-border);
       color: var(--bd-text);
     }
     .delay-pill.empty { display: none; }
 
-    /* Saturated Circular Parameter Indicators */
     .lamps {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 3px;
-      justify-items: center;
-      align-items: center;
+      gap: 4px;
+      width: 100%;
     }
     .lamp {
-      width: 25px;
-      height: 25px;
-      border-radius: 50%;
-      display: flex;
+      height: 26px;
+      min-width: 0;
+      border-radius: 6px;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: var(--neutral-soft);
-      border: 1.5px solid var(--neutral-border);
-      color: var(--text-primary);
-      transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+      background: #1a1d24;
+      border: 1px solid #323744;
+      color: #9ca3af;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
     }
     .lamp-k {
       font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 10px;
+      font-weight: 700;
       line-height: 1;
-      letter-spacing: -0.02em;
-      color: var(--text-primary);
+      letter-spacing: 0.01em;
+      color: inherit;
     }
 
-    .lamp.ok { background: var(--ok-soft); border-color: var(--ok-border); }
-    .lamp.warn { background: var(--warn-soft); border-color: var(--warn-border); }
-    .lamp.orange { background: var(--orange-soft); border-color: var(--orange-border); }
-    .lamp.crit { background: var(--crit-soft); border-color: var(--crit-border); }
-    .lamp.neutral { background: var(--neutral-soft); border-color: var(--neutral-border); }
+    .lamp.ok { background: #0e7c00; border-color: #000000; color: #ffffff; }
+    .lamp.warn { background: #b19f00; border-color: #000000; color: #ffffff; }
+    .lamp.orange { background: #a14900; border-color: #000000; color: #ffffff; }
+    .lamp.crit { background: #920000; border-color: #000000; color: #ffffff; }
+    .lamp.neutral { background: #1a1d24; border-color: #323744; color: #b1ceff; }
+
     .lamp.pop { animation: pulsePop 0.8s ease; }
-    @@keyframes pulsePop { 0% { transform: scale(1); } 50% { transform: scale(1.14); } 100% { transform: scale(1); } }
+    @@keyframes pulsePop { 0% { transform: scale(1); } 50% { transform: scale(1.04); } 100% { transform: scale(1); } }
 
     .legend-footer {
       margin-top: 6px;
@@ -581,19 +489,19 @@
     }
     .legend-items { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
     .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1.5px solid transparent; }
+    .leg-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid transparent; }
 
     .drawer-backdrop {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.72);
+      background: rgba(5, 6, 8, 0.85);
       z-index: 50;
       justify-content: flex-end;
     }
     .drawer-backdrop.open { display: flex; }
     .drawer {
-      width: min(440px, 94vw);
+      width: min(460px, 94vw);
       background: var(--bg-topbar);
       border-left: 1px solid var(--border-subtle);
       height: 100%;
@@ -626,52 +534,43 @@
       .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
-    @@media (max-width: 768px) {
-      .sidebar.expanded { box-shadow: 6px 0 24px rgba(0, 0, 0, 0.75); }
-      body.sidebar-open .app-main { margin-left: 54px; width: calc(100% - 54px); }
-      body.sidebar-open .sidebar-backdrop { display: block; }
-    }
-
     @@media (max-width: 640px) {
+      .sidebar {
+        position: static;
+        width: 100%;
+        height: auto;
+        flex-direction: row;
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+        padding: 6px 12px;
+      }
+      .sidebar-nav { flex-direction: row; }
+      .app-main { margin-left: 0; width: 100%; }
       .topbar { padding: 10px 12px; }
       .container { padding: 10px 12px 24px; }
       .summary-strip { grid-template-columns: 1fr; }
-      .kpi-box { width: 100%; justify-content: space-between; flex-wrap: wrap; }
       .search-box { width: 100%; }
     }
   </style>
 </head>
 <body>
   <aside id="appSidebar" class="sidebar" aria-label="Menu Navigasi Utama">
-    <div class="sidebar-top">
-      <button type="button" id="sidebarToggle" class="sidebar-toggle" aria-expanded="false" aria-controls="sidebarNav" aria-label="Buka atau tutup sidebar" title="Menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
-      </button>
-      <span class="sidebar-brand">NAVIGASI</span>
-    </div>
     <nav id="sidebarNav" class="sidebar-nav">
-      <a class="sidebar-link active" href="/" aria-current="page" title="Live Telemetry">
+      <a class="sidebar-link active" href="/" aria-current="page" aria-label="Live Telemetry" title="Live Telemetry">
         <svg class="sidebar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
         </svg>
-        <span class="sidebar-lbl">Live Telemetry</span>
       </a>
-      <a class="sidebar-link" href="/report/sqlite" title="Availability Dashboard">
+      <a class="sidebar-link" href="/report/sqlite" aria-label="Availability Dashboard" title="Availability Dashboard">
         <svg class="sidebar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="7" height="9" rx="1"></rect>
           <rect x="14" y="3" width="7" height="5" rx="1"></rect>
           <rect x="14" y="12" width="7" height="9" rx="1"></rect>
           <rect x="3" y="16" width="7" height="5" rx="1"></rect>
         </svg>
-        <span class="sidebar-lbl">Availability Dashboard</span>
       </a>
     </nav>
   </aside>
-  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
 
   <div class="app-main">
   <header class="topbar">
@@ -684,22 +583,7 @@
         <span id="connStateLabel" class="status-live-label offline">Menghubungkan</span>
         <span id="connText">Menunggu server...</span>
       </div>
-      <div id="subCaption" class="sub-caption">Menunggu ringkasan availability...</div>
-    </div>
-
-    <div class="header-right">
-      <div class="kpi-box" aria-label="Ringkasan Availability">
-        <div class="kpi-main">
-          <span class="kpi-main-lbl">Overall</span>
-          <span id="kpiCombined" class="kpi-main-val">--</span>
-        </div>
-        <div class="kpi-subs">
-          <div class="kpi-mini"><span class="kpi-mini-lbl">Radio</span><span id="kpiR" class="kpi-mini-val">--</span></div>
-          <div class="kpi-mini"><span class="kpi-mini-lbl">Display</span><span id="kpiD" class="kpi-mini-val">--</span></div>
-          <div class="kpi-mini"><span class="kpi-mini-lbl">PLE</span><span id="kpiP" class="kpi-mini-val">--</span></div>
-          <div class="kpi-mini"><span class="kpi-mini-lbl">GPS</span><span id="kpiG" class="kpi-mini-val">--</span></div>
-        </div>
-      </div>
+      <div id="subCaption" class="sub-caption">Menunggu ringkasan telemetri...</div>
     </div>
   </header>
 
@@ -710,9 +594,8 @@
       <button type="button" class="sum-card" data-status-filter="NEED_CHECK">
         <div class="sum-left">
           <span id="sumNumNEED_CHECK" class="sum-num need-check">0</span>
-          <div class="sum-title-wrap">
+          <div>
             <span class="sum-title need-check">Need Check</span>
-            <span class="sum-bar need-check"></span>
           </div>
         </div>
         <div class="sum-right">
@@ -724,9 +607,8 @@
       <button type="button" class="sum-card" data-status-filter="MONITORING">
         <div class="sum-left">
           <span id="sumNumMONITORING" class="sum-num monitoring">0</span>
-          <div class="sum-title-wrap">
+          <div>
             <span class="sum-title monitoring">Monitoring</span>
-            <span class="sum-bar monitoring"></span>
           </div>
         </div>
         <div class="sum-right">
@@ -738,9 +620,8 @@
       <button type="button" class="sum-card" data-status-filter="BREAKDOWN">
         <div class="sum-left">
           <span id="sumNumBREAKDOWN" class="sum-num breakdown">0</span>
-          <div class="sum-title-wrap">
+          <div>
             <span class="sum-title breakdown">Breakdown</span>
-            <span class="sum-bar breakdown"></span>
           </div>
         </div>
         <div class="sum-right">
@@ -752,9 +633,8 @@
       <button type="button" class="sum-card" data-status-filter="NORMAL">
         <div class="sum-left">
           <span id="sumNumNORMAL" class="sum-num normal">0</span>
-          <div class="sum-title-wrap">
+          <div>
             <span class="sum-title normal">Normal</span>
-            <span class="sum-bar normal"></span>
           </div>
         </div>
         <div class="sum-right">
@@ -800,19 +680,19 @@
 
     <footer class="legend-footer">
       <div class="legend-items">
-        <span class="legend-item"><span class="leg-dot" style="background:var(--ok-soft);border-color:var(--ok-border);"></span>Normal</span>
-        <span class="legend-item"><span class="leg-dot" style="background:var(--warn-soft);border-color:var(--warn-border);"></span>Gangguan ringan</span>
-        <span class="legend-item"><span class="leg-dot" style="background:var(--orange-soft);border-color:var(--orange-border);"></span>Gangguan sedang</span>
-        <span class="legend-item"><span class="leg-dot" style="background:var(--crit-soft);border-color:var(--crit-border);"></span>Gangguan berat / offline</span>
-        <span class="legend-item"><span class="leg-dot" style="background:var(--neutral-soft);border-color:var(--neutral-border);"></span>Tidak ada IP / N/A</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#143628;border-color:#287354;"></span>Normal</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#382b10;border-color:#8c6a1f;"></span>Gangguan ringan</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#3b1e10;border-color:#8f4722;"></span>Gangguan sedang</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#3b141b;border-color:#8f2d3f;"></span>Gangguan berat / RTO</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#1a1d24;border-color:#323744;"></span>Tidak ada IP / N/A</span>
       </div>
-      <div>OP: Operasional, HS: Health/Delay, R: Radio, D: Display, P: PLE, G: GPS Satelit (merah &le; @Cfg.GpsRedBelow, kuning &le; @Cfg.GpsYellowMax). Klik card unit untuk melihat detail availability perangkat onboard.</div>
+      <div>OP: Operasional, HS: Health/Delay, R: Radio, D: Display, P: PLE, G: GPS Satelit (merah &le; @Cfg.GpsRedBelow, kuning &le; @Cfg.GpsYellowMax). Jam istirahat 12:00-13:00 serta unit delay/BD/IDWP dikecualikan dari availability. Klik card unit untuk detail perangkat, Cycle &amp; Payload.</div>
     </footer>
   </main>
 
   </div>
 
-  <div id="drawerBackdrop" class="drawer-backdrop" role="dialog" aria-modal="true">
+  <div id="drawerBackdrop" class="drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
     <div class="drawer">
       <div class="drawer-head">
         <div><h2 id="drawerTitle" style="font-size:16px;font-family:var(--font-mono);color:var(--text-primary);">Detail Unit</h2><small id="drawerSub" style="color:var(--text-secondary);"></small></div>
@@ -829,8 +709,93 @@
 
     let allUnits = [], activeChip = "ALL", activeStatusFilter = null, searchQuery = "", lastSig = "", selectedOid = null;
     let lastUpdatedTime = "--:--:--";
+    let lastDrawerTrigger = null;
+    let baseTelemetryCaption = "";
+    let cyclePayloadData = { units: {}, overall: null };
     const cardSnap = new Map();
     const cardElements = new Map();
+
+    const RTO_STORAGE_KEY = "fms_rto_since_v1";
+    const rtoSinceMap = new Map();
+    try {
+      const saved = JSON.parse(localStorage.getItem(RTO_STORAGE_KEY) || "{}");
+      for (const [k, v] of Object.entries(saved)) {
+        if (typeof v === "number" && v > 0) rtoSinceMap.set(k, v);
+      }
+    } catch { }
+
+    function saveRtoMap() {
+      try {
+        localStorage.setItem(RTO_STORAGE_KEY, JSON.stringify(Object.fromEntries(rtoSinceMap)));
+      } catch { }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatRtoDuration(totalSec) {
+      const sec = Math.max(0, Math.floor(Number(totalSec) || 0));
+      if (sec < 60) return "<1m";
+      const totalMin = Math.floor(sec / 60);
+      if (totalMin < 60) return `${totalMin}m`;
+      const hrs = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      return mins > 0 ? `${hrs}j ${mins}m` : `${hrs}j`;
+    }
+
+    function resolveUnitRto(u) {
+      const p = u.ping || {};
+      const rtoKeys = ["R", "D", "P"].filter(k => p[k] && p[k].status === "Red");
+      const key = String(u.OID);
+      if (rtoKeys.length === 0) {
+        if (rtoSinceMap.delete(key)) saveRtoMap();
+        return null;
+      }
+
+      let maxSec = null;
+      for (const k of rtoKeys) {
+        const d = p[k];
+        const secVal = d.rto_seconds ?? d.down_seconds ?? d.downtime_seconds ?? d.offline_seconds ?? u.rto_seconds;
+        if (secVal !== undefined && secVal !== null && !Number.isNaN(Number(secVal)) && Number(secVal) > 0) {
+          maxSec = Math.max(maxSec ?? 0, Number(secVal));
+          continue;
+        }
+        const minVal = d.rto_minutes ?? d.down_minutes ?? u.rto_minutes;
+        if (minVal !== undefined && minVal !== null && !Number.isNaN(Number(minVal)) && Number(minVal) > 0) {
+          maxSec = Math.max(maxSec ?? 0, Number(minVal) * 60);
+          continue;
+        }
+        const tsRaw = d.rto_since ?? d.down_since ?? d.offline_since ?? d.last_ok_utc ?? d.last_seen_utc ?? u.rto_since;
+        if (tsRaw) {
+          const parsed = typeof tsRaw === "number" ? tsRaw : Date.parse(String(tsRaw));
+          if (!Number.isNaN(parsed) && parsed > 0) {
+            maxSec = Math.max(maxSec ?? 0, Math.floor((Date.now() - parsed) / 1000));
+          }
+        }
+      }
+
+      if (maxSec === null) {
+        let since = rtoSinceMap.get(key);
+        if (!since) {
+          since = Date.now();
+          rtoSinceMap.set(key, since);
+          saveRtoMap();
+        }
+        maxSec = Math.floor((Date.now() - since) / 1000);
+      }
+
+      const dur = formatRtoDuration(maxSec);
+      return {
+        label: `RTO ${dur}`,
+        detail: `RTO ${dur} (${rtoKeys.join(", ")})`
+      };
+    }
 
     function getUnitPrefix(name) {
       return String(name || "").trim().toUpperCase().slice(0, 2);
@@ -855,8 +820,9 @@
     }
     function satTone(sats, backendState) {
       if (backendState === "crit" || backendState === "warn" || backendState === "ok") return backendState;
-      if (sats === null || sats === undefined) return "crit";
+      if (sats === null || sats === undefined || sats === "") return "crit";
       const n = Number(sats);
+      if (Number.isNaN(n)) return "crit";
       if (n <= GPS_RED_BELOW) return "crit";
       if (n <= GPS_YELLOW_MAX) return "warn";
       return "ok";
@@ -891,15 +857,38 @@
         { k: "P", tone: pingTone(p.P), tip: p.P ? `PLE (${p.P.ip}) - klik card untuk detail availability` : "PLE: No IP" },
         { k: "G", tone: gTone, tip: `GPS Satelit: ${u.GPS_SATELLITES ?? "NULL"}` }
       ];
+      const rtoInfo = resolveUnitRto(u);
       const pillText = u.is_bd ? (u.DelayClassName || "BD") : (u.DelayClassName || "");
       const pillTone = u.is_bd ? "bd" : (cat === "NEED_CHECK" ? "crit" : "warn");
-      return { oid: u.OID, name: u.Name || `OID-${u.OID}`, prefix, role, cat, pillText, pillTone, lamps, gTone };
+      return {
+        oid: u.OID,
+        name: u.Name || `OID-${u.OID}`,
+        prefix,
+        role,
+        cat,
+        rtoText: rtoInfo ? rtoInfo.label : "",
+        rtoDetail: rtoInfo ? rtoInfo.detail : "",
+        pillText,
+        pillTone,
+        lamps,
+        gTone
+      };
     }
     function patchCard(el, view) {
       const prev = cardSnap.get(view.oid);
-      const sig = JSON.stringify({ c: view.cat, p: view.pillText, l: view.lamps });
+      const sig = JSON.stringify({ c: view.cat, r: view.rtoText, p: view.pillText, l: view.lamps });
       if (prev && prev.sig === sig) return;
+      el.dataset.cat = view.cat;
       el.querySelector(".unit-name").textContent = view.name;
+      const rtoPill = el.querySelector(".rto-pill");
+      if (view.rtoText) {
+        rtoPill.textContent = view.rtoText;
+        rtoPill.title = view.rtoDetail;
+        rtoPill.className = "rto-pill";
+      } else {
+        rtoPill.textContent = "";
+        rtoPill.className = "rto-pill empty";
+      }
       const pill = el.querySelector(".delay-pill");
       if (view.pillText) {
         pill.textContent = view.pillText;
@@ -923,10 +912,10 @@
     function createCardElement(view) {
       const el = document.createElement("article");
       el.className = "unit-card";
-      el.tabIndex = 0; el.setAttribute("role", "button"); el.dataset.oid = String(view.oid);
-      el.innerHTML = `<div class="card-head"><span class="unit-name"></span><span class="delay-pill empty"></span></div><div class="lamps">${["OP","HS","R","D","P","G"].map(k => `<div class="lamp"><span class="lamp-k">${k}</span></div>`).join("")}</div>`;
-      el.addEventListener("click", () => openDrawer(view.oid));
-      el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(view.oid); } });
+      el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-label", `Detail unit ${view.name}`); el.dataset.oid = String(view.oid);
+      el.innerHTML = `<div class="card-head"><span class="unit-name"></span><div class="card-badges"><span class="rto-pill empty"></span><span class="delay-pill empty"></span></div></div><div class="lamps">${["OP","HS","R","D","P","G"].map(k => `<div class="lamp"><span class="lamp-k">${k}</span></div>`).join("")}</div>`;
+      el.addEventListener("click", () => openDrawer(view.oid, el));
+      el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(view.oid, el); } });
       patchCard(el, view);
       return el;
     }
@@ -935,6 +924,21 @@
       for (const it of items) counts[it.prefix] = (counts[it.prefix] || 0) + 1;
       const parts = ["CB", "HB", "KB", "CT", "KT"].filter(k => counts[k] > 0).map(k => `${counts[k]} ${k}`);
       return parts.length > 0 ? parts.join(", ") : "0 unit";
+    }
+    function updateConnSummary(views, groupViews) {
+      document.getElementById("connText").textContent =
+        `${lastUpdatedTime} | Total ${views.length} unit: Need Check ${groupViews.NEED_CHECK.length}, Monitoring ${groupViews.MONITORING.length}, Breakdown ${groupViews.BREAKDOWN.length}, Normal ${groupViews.NORMAL.length}`;
+    }
+    function renderSubCaption() {
+      const parts = [];
+      if (baseTelemetryCaption) parts.push(baseTelemetryCaption);
+      const ov = cyclePayloadData && cyclePayloadData.overall;
+      if (ov && Number(ov.total_cycle) > 0) {
+        parts.push(`Cycle Auto: ${fmtPct(ov.cycle_availability_pct)} (${ov.automatic_cycle}/${ov.total_cycle})`);
+        parts.push(`Payload >=67t: ${fmtPct(ov.payload_availability_pct)} (${ov.payload_good}/${ov.total_cycle})`);
+      }
+      parts.push(`Auto-refresh @Cfg.SqlRefreshSeconds d`);
+      document.getElementById("subCaption").textContent = parts.join(" | ");
     }
     function renderGrid() {
       const validUnits = allUnits.filter(u => getUnitRole(u.Name) !== null && hasOnboardIp(u));
@@ -955,8 +959,7 @@
         if (subEl) subEl.textContent = formatPrefixBreakdown(list);
       }
 
-      document.getElementById("connText").textContent =
-        `${lastUpdatedTime} | Total ${views.length} unit: Need Check ${groupViews.NEED_CHECK.length}, Monitoring ${groupViews.MONITORING.length}, Breakdown ${groupViews.BREAKDOWN.length}, Normal ${groupViews.NORMAL.length}`;
+      updateConnSummary(views, groupViews);
 
       const q = searchQuery.trim().toLowerCase();
       const filtered = views.filter(v => {
@@ -1012,38 +1015,58 @@
     function renderDrawerContent(oid) {
       const u = allUnits.find(x => x.OID === oid); if (!u) return;
       const role = getUnitRole(u.Name);
+      const rtoInfo = resolveUnitRto(u);
+      const unitKey = String(u.Name || "").trim();
+      const cp = (cyclePayloadData && cyclePayloadData.units && cyclePayloadData.units[unitKey]) || null;
+      const stateText = u.is_bd ? "Status: BREAKDOWN" : (u.DelayClassName || (u.MachineStatus === 1 ? "Status: Normal" : "Status: Engine OFF"));
       document.getElementById("drawerTitle").textContent = `${u.Name} (OID ${u.OID})`;
-      document.getElementById("drawerSub").textContent = `${role ? role + " | " : ""}${u.is_bd ? "Status: BREAKDOWN" : (u.DelayClassName || (u.MachineStatus === 1 ? "Status: Normal" : "Status: Engine OFF"))}`;
+      document.getElementById("drawerSub").textContent = `${role ? role + " | " : ""}${stateText}${rtoInfo ? " | " + rtoInfo.detail : ""}`;
       const p = u.ping || {};
       const rows = ["R", "D", "P"].map(k => {
         const d = p[k];
-        return `<tr><td><strong>${k}</strong></td><td class="num">${d ? d.ip : "-"}</td><td class="num">${d ? d.status : "N/A"}</td><td class="num">${d ? fmtPct(d.availability_pct) : "N/A"}</td><td class="num">${d ? d.loss_pct.toFixed(1) + "%" : "-"}</td></tr>`;
+        const lossTxt = d && d.loss_pct !== null && d.loss_pct !== undefined && !Number.isNaN(Number(d.loss_pct))
+          ? `${Number(d.loss_pct).toFixed(1)}%`
+          : "-";
+        return `<tr><td><strong>${escapeHtml(k)}</strong></td><td class="num">${d ? escapeHtml(d.ip) : "-"}</td><td class="num">${d ? escapeHtml(d.status) : "N/A"}</td><td class="num">${d ? fmtPct(d.availability_pct) : "N/A"}</td><td class="num">${lossTxt}</td></tr>`;
       }).join("");
-      document.getElementById("drawerBody").innerHTML = `<table class="detail-table"><thead><tr><th>Tipe</th><th>IP</th><th>Status</th><th>Avail.</th><th>Loss</th></tr></thead><tbody>${rows}<tr><td><strong>G (Sat)</strong></td><td class="num">Minestar</td><td class="num">${u.GPS_SATELLITES ?? "NULL"} sat</td><td class="num">${fmtPct(u.gps_availability_pct)}</td><td class="num">-</td></tr></tbody></table>`;
+      const satTxt = escapeHtml(u.GPS_SATELLITES ?? "NULL");
+
+      let extraRows = "";
+      if (role === "HAULER") {
+        const cycStatus = cp && cp.total_cycle > 0 ? (Number(cp.cycle_availability_pct) >= 98 ? "GOOD" : "BAD") : "N/A";
+        const cycAvail = cp && cp.total_cycle > 0 ? fmtPct(cp.cycle_availability_pct) : "N/A";
+        const cycDetail = cp && cp.total_cycle > 0 ? `${cp.automatic_cycle}/${cp.total_cycle} auto` : "0 cycle";
+
+        const payStatus = cp && cp.total_cycle > 0 ? (Number(cp.payload_availability_pct) >= 98 ? "GOOD" : "BAD") : "N/A";
+        const payAvail = cp && cp.total_cycle > 0 ? fmtPct(cp.payload_availability_pct) : "N/A";
+        const payDetail = cp && cp.total_cycle > 0 ? `${cp.payload_good}/${cp.total_cycle} >=67t` : "0 cycle";
+
+        extraRows =
+          `<tr><td><strong>Cycle</strong></td><td class="num">CYCLE</td><td class="num">${escapeHtml(cycStatus)}</td><td class="num">${cycAvail}</td><td class="num">${escapeHtml(cycDetail)}</td></tr>` +
+          `<tr><td><strong>Payload</strong></td><td class="num">CYCLE</td><td class="num">${escapeHtml(payStatus)}</td><td class="num">${payAvail}</td><td class="num">${escapeHtml(payDetail)}</td></tr>`;
+      }
+
+      document.getElementById("drawerBody").innerHTML = `<table class="detail-table"><thead><tr><th>Parameter</th><th>Sumber / IP</th><th>Status</th><th>Avail.</th><th>Info</th></tr></thead><tbody>${rows}<tr><td><strong>G (Sat)</strong></td><td class="num">Minestar</td><td class="num">${satTxt} sat</td><td class="num">${fmtPct(u.gps_availability_pct)}</td><td class="num">-</td></tr>${extraRows}</tbody></table>`;
     }
-    function openDrawer(oid) { selectedOid = oid; renderDrawerContent(oid); document.getElementById("drawerBackdrop").classList.add("open"); }
-    document.getElementById("drawerClose").addEventListener("click", () => { selectedOid = null; document.getElementById("drawerBackdrop").classList.remove("open"); });
-    document.getElementById("drawerBackdrop").addEventListener("click", e => { if (e.target.id === "drawerBackdrop") { selectedOid = null; document.getElementById("drawerBackdrop").classList.remove("open"); } });
-    const appSidebar = document.getElementById("appSidebar");
-    const sidebarToggle = document.getElementById("sidebarToggle");
-    const sidebarBackdrop = document.getElementById("sidebarBackdrop");
-    function setSidebarExpanded(open) {
-      appSidebar.classList.toggle("expanded", open);
-      document.body.classList.toggle("sidebar-open", open);
-      sidebarToggle.setAttribute("aria-expanded", String(open));
+    function openDrawer(oid, triggerEl) {
+      selectedOid = oid;
+      lastDrawerTrigger = triggerEl || document.activeElement;
+      renderDrawerContent(oid);
+      document.getElementById("drawerBackdrop").classList.add("open");
+      document.getElementById("drawerClose").focus();
     }
-    sidebarToggle.addEventListener("click", () => setSidebarExpanded(!appSidebar.classList.contains("expanded")));
-    sidebarBackdrop.addEventListener("click", () => setSidebarExpanded(false));
+    function closeDrawer() {
+      selectedOid = null;
+      document.getElementById("drawerBackdrop").classList.remove("open");
+      if (lastDrawerTrigger && typeof lastDrawerTrigger.focus === "function") {
+        lastDrawerTrigger.focus();
+      }
+    }
+    document.getElementById("drawerClose").addEventListener("click", closeDrawer);
+    document.getElementById("drawerBackdrop").addEventListener("click", e => { if (e.target.id === "drawerBackdrop") closeDrawer(); });
 
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape") {
-        if (selectedOid !== null) {
-          selectedOid = null;
-          document.getElementById("drawerBackdrop").classList.remove("open");
-        } else if (appSidebar.classList.contains("expanded")) {
-          setSidebarExpanded(false);
-        }
-      }
+      if (e.key === "Escape" && selectedOid !== null) closeDrawer();
     });
 
     document.querySelectorAll(".sum-card").forEach(btn => {
@@ -1068,6 +1091,26 @@
 
     document.getElementById("searchInput").addEventListener("input", e => { searchQuery = e.target.value; renderGrid(); });
 
+    async function refreshCyclePayload() {
+      try {
+        const res = await fetch("/api/availability/cycle-payload", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.ok) {
+          cyclePayloadData = data;
+          renderSubCaption();
+          if (selectedOid !== null) renderDrawerContent(selectedOid);
+        }
+      } catch { }
+    }
+
+    refreshCyclePayload();
+    setInterval(refreshCyclePayload, 30000);
+
+    setInterval(() => {
+      if (allUnits.length > 0 && rtoSinceMap.size > 0) renderGrid();
+    }, 15000);
+
     if (typeof signalR !== "undefined") {
       const conn = new signalR.HubConnectionBuilder()
         .withUrl("/telemetryHub")
@@ -1087,38 +1130,13 @@
         lbl.textContent = "Operasional";
       });
 
-      function setMiniKpi(id, pct) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const txt = fmtPct(pct);
-        if (el.textContent !== txt) {
-          el.textContent = txt;
-          pulseElement(el, "kpi-updated");
-        }
-        el.classList.remove("warn-txt", "ok-txt");
-        if (pct !== null && pct !== undefined && !Number.isNaN(Number(pct))) {
-          el.classList.add(Number(pct) >= 95 ? "ok-txt" : "warn-txt");
-        }
-      }
-
       conn.on("availability_overall", data => {
         if (!data || !data.overall) return;
         const ov = data.overall;
-        const mainEl = document.getElementById("kpiCombined");
-        const mainTxt = fmtPct(ov.combined?.availability_pct);
-        if (mainEl && mainEl.textContent !== mainTxt) {
-          mainEl.textContent = mainTxt;
-          pulseElement(mainEl.closest(".kpi-box"), "kpi-updated");
-        }
-        setMiniKpi("kpiR", ov.R?.availability_pct);
-        setMiniKpi("kpiD", ov.D?.availability_pct);
-        setMiniKpi("kpiP", ov.P?.availability_pct);
-        setMiniKpi("kpiG", data.gps_overall?.availability_pct);
-
         const activeUnits = ov.combined?.active_unit_count ?? Math.round((ov.combined?.target_count ?? 0) / 3);
         const totalDevs = ov.combined?.target_count ?? 0;
-        document.getElementById("subCaption").textContent =
-          `Coverage ${fmtPct(ov.combined?.coverage_pct)} | Target ${activeUnits} unit normal (${totalDevs} perangkat) | ${data.excluded_count ?? 0} unit non-normal/BD tidak dihitung | Auto-refresh @Cfg.SqlRefreshSeconds d`;
+        baseTelemetryCaption = `Target ${activeUnits} unit normal (${totalDevs} perangkat) | ${data.excluded_count ?? 0} unit non-normal/BD tidak dihitung`;
+        renderSubCaption();
       });
 
       conn.on("collector_status", st => {
@@ -1139,7 +1157,11 @@
         lastUpdatedTime = new Date().toLocaleTimeString("id-ID", { hour12: false });
         const sig = JSON.stringify(rows);
         if (sig === lastSig) {
-          renderGrid();
+          const validUnits = allUnits.filter(u => getUnitRole(u.Name) !== null && hasOnboardIp(u));
+          const views = validUnits.map(buildUnitView);
+          const groupViews = { NEED_CHECK: [], MONITORING: [], BREAKDOWN: [], NORMAL: [] };
+          for (const v of views) if (groupViews[v.cat]) groupViews[v.cat].push(v);
+          updateConnSummary(views, groupViews);
           return;
         }
         lastSig = sig;

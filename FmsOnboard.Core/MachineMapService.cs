@@ -54,6 +54,8 @@ public static class MachineMapService
         return true;
     }
 
+    private static readonly HashSet<string> ValidFleetPrefixes = new(StringComparer.OrdinalIgnoreCase) { "CB", "HB", "KB", "CT", "KT" };
+
     private static (Dictionary<long, MachineInfo>, List<MachineTarget>) BuildFromRows(List<RawCacheRow> rows, bool satMode)
     {
         var oidMap = new Dictionary<long, MachineInfo>();
@@ -64,6 +66,8 @@ public static class MachineMapService
         {
             if (!TryParseOid(row.Oid, out long oid)) continue;
             var name = CleanCell(row.Name) ?? $"OID-{oid}";
+            var prefix = name.Length >= 2 ? name[..2] : "";
+            if (!ValidFleetPrefixes.Contains(prefix)) continue;
             var info = new MachineInfo { Name = name };
 
             (string Dtype, string? RawIp)[] pairs =
@@ -108,9 +112,12 @@ public static class MachineMapService
     private static List<RawCacheRow> FetchSqlRows(AppConfig cfg)
     {
         var sql = File.ReadAllText(cfg.MachineQueryFile).TrimStart('\uFEFF');
+        if (!sql.Contains("READ UNCOMMITTED", StringComparison.OrdinalIgnoreCase))
+            sql = "SET NOCOUNT ON;\nSET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\n" + sql;
         using var conn = new OdbcConnection(cfg.SqlConnectionString);
         conn.Open();
         using var cmd = new OdbcCommand(sql, conn);
+        cmd.CommandTimeout = 60;
         using var reader = cmd.ExecuteReader();
 
         var lowered = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

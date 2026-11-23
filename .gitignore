@@ -32,6 +32,13 @@ secrets.json
 *.monitoring.db
 *query_machine.sql
 *query_gps.sql
+Program.cs.bak
+Program.cs.bak_sec
+DatabaseService.cs.bak
+DatabaseService.cs.bak_chart
+AvailabilityReportService.cs.bak_logic
+DatabaseService.cs.bak_cs1524
+DatabaseService.bak_
 data/
 
 # Hasil Export & Log
@@ -40,3 +47,5 @@ data/
 *.csv
 *.log
 logs/
+collector.lock
+machine_map_cache.json

@@ -137,6 +137,11 @@ public sealed class AppConfig
     private static double EnvDouble(string key, double def) =>
         double.TryParse(Environment.GetEnvironmentVariable(key)?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : def;
 
+    private static string EscapeOdbcVal(string v) =>
+        (v.Contains(';') || v.Contains('{') || v.Contains('}') || v != v.Trim())
+            ? "{" + v.Replace("}", "}}") + "}"
+            : v;
+
     private static string BuildOdbcConnectionString()
     {
         var explicitStr = EnvStr("SQL_CONNECTION_STRING", "");
@@ -155,17 +160,17 @@ public sealed class AppConfig
         var parts = new List<string>
         {
             $"Driver={{{driver}}}",
-            $"Server={server}",
+            $"Server={EscapeOdbcVal(server)}",
             $"Connection Timeout={timeout}",
             $"Encrypt={encrypt}",
             $"TrustServerCertificate={trustCert}"
         };
-        if (!string.IsNullOrEmpty(database)) parts.Add($"Database={database}");
+        if (!string.IsNullOrEmpty(database)) parts.Add($"Database={EscapeOdbcVal(database)}");
         if (trusted) parts.Add("Trusted_Connection=yes");
         else if (!string.IsNullOrEmpty(username))
         {
-            parts.Add($"UID={username}");
-            parts.Add($"PWD={password}");
+            parts.Add($"UID={EscapeOdbcVal(username)}");
+            parts.Add($"PWD={EscapeOdbcVal(password)}");
         }
         return string.Join(";", parts) + ";";
     }
@@ -195,6 +200,7 @@ public sealed class AppConfig
 
         var breakStart = TimeOnly.TryParseExact(EnvStr("BREAK_START", "12:00"), "HH:mm", out var bs) ? bs : new TimeOnly(12, 0);
         var breakEnd = TimeOnly.TryParseExact(EnvStr("BREAK_END", "13:00"), "HH:mm", out var be) ? be : new TimeOnly(13, 0);
+        if (breakEnd <= breakStart) { breakStart = new TimeOnly(12, 0); breakEnd = new TimeOnly(13, 0); }
 
         var canaryIps = EnvStr("CANARY_IPS", "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

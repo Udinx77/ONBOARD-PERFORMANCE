@@ -1,5 +1,6 @@
 @page "/report/sqlite"
 @using System.Globalization
+@using System.Data.Odbc
 @using Microsoft.Data.Sqlite
 @using FmsOnboard.Core
 @inject AppConfig Cfg
@@ -32,6 +33,14 @@
         public double? DisplayPct { get; set; }
         public double? PlePct { get; set; }
         public double? GpsPct { get; set; }
+        public double? CyclePct { get; set; }
+        public long CycleAutoCount { get; set; }
+        public long CycleEditCount { get; set; }
+        public long CycleTotalCount { get; set; }
+        public double? PayloadPct { get; set; }
+        public long PayloadGoodCount { get; set; }
+        public long PayloadBadCount { get; set; }
+        public string? CyclePayloadSummary { get; set; }
         public double OverallObservedSeconds { get; set; }
     }
 
@@ -48,7 +57,9 @@
         DateOnly StartDate,
         DateOnly EndDate,
         int TotalDays,
-        int ExcludedLatest
+        int ExcludedLatest,
+        (double? AvailPct, long AutoCount, long EditCount, long TotalCount, int UnitCount) CycleSummary,
+        (double? AvailPct, long GoodCount, long BadCount, long TotalCount, int UnitCount) PayloadSummary
     )? _cachedAll;
 
     private static string? GetStr(IDictionary<string, object?> d, string k) =>
@@ -66,13 +77,21 @@
     private static bool GetBool(IDictionary<string, object?> d, string k) =>
         d.TryGetValue(k, out var v) && v is bool b && b;
 
-    private static string FmtPct(double? val) => val.HasValue ? $"{val.Value:F2}%" : "N/A";
+    private static string FmtPct(double? val) => val.HasValue ? $"{val.Value.ToString("F2", CultureInfo.InvariantCulture)}%" : "N/A";
 
     private static string PctTone(double? val)
     {
         if (!val.HasValue) return "neutral";
         if (val.Value >= 90.0) return "ok";
         if (val.Value >= 75.0) return "warn";
+        return "crit";
+    }
+
+    private static string CyclePayloadTone(double? val)
+    {
+        if (!val.HasValue) return "neutral";
+        if (val.Value >= 98.0) return "ok";
+        if (val.Value >= 90.0) return "warn";
         return "crit";
     }
 
@@ -93,6 +112,12 @@
 
     private static bool IsLoader(string name) => UnitPrefix(name) is "CB" or "HB" or "KB";
     private static bool IsHauler(string name) => UnitPrefix(name) is "CT" or "KT";
+
+    private static string NormalizeStatusClass(string? status) => status switch
+    {
+        "Green" or "Yellow" or "Orange" or "Red" => status,
+        _ => "Neutral"
+    };
 }
 @{
     var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Cfg.Timezone));
@@ -103,6 +128,7 @@
 
     Dictionary<string, object?>? monthly = null;
     string? error = null;
+    string? cyclePayloadWarning = null;
 
     var overallCodes = new[] { "R", "D", "P" };
     var allCodes = new[] { "R", "D", "P", "G" };
@@ -116,12 +142,14 @@
     DateOnly endRunDate = today;
     int totalDaysCount = 1;
     int excludedLatestCount = 0;
+    (double? AvailPct, long AutoCount, long EditCount, long TotalCount, int UnitCount) cycleSummary = (null, 0L, 0L, 0L, 0);
+    (double? AvailPct, long GoodCount, long BadCount, long TotalCount, int UnitCount) payloadSummary = (null, 0L, 0L, 0L, 0);
 
     try
     {
         monthly = MonthlyReportService.BuildMonthlyContext(Cfg);
 
-        string reqKey = hasCustomDate ? selectedDateStr : $"ALL:{today:yyyy-MM-dd}";
+        string reqKey = hasCustomDate ? selectedDateStr : $"ALL:{today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         lock (_cacheLock)
         {
             if (_cachedAll is not null && _cacheKey == reqKey && DateTime.UtcNow < _cacheExpiresUtc)
@@ -137,6 +165,8 @@
                 endRunDate = c.EndDate;
                 totalDaysCount = c.TotalDays;
                 excludedLatestCount = c.ExcludedLatest;
+                cycleSummary = c.CycleSummary;
+                payloadSummary = c.PayloadSummary;
                 goto RenderPage;
             }
         }
@@ -146,7 +176,7 @@
         {
             targetDates.Add(selectedDate);
         }
-        else if (System.IO.File.Exists(Cfg.DbFile))
+        else if (!string.IsNullOrWhiteSpace(Cfg.DbFile) && System.IO.File.Exists(Cfg.DbFile))
         {
             using var conn = new SqliteConnection($"Data Source={Cfg.DbFile};Mode=ReadOnly");
             conn.Open();
@@ -162,7 +192,7 @@
                 string? dateCol = null;
                 using (var cmdC = conn.CreateCommand())
                 {
-                    cmdC.CommandText = $"PRAGMA table_info([{tbl}]);";
+                    cmdC.CommandText = $"PRAGMA table_info([{tbl.Replace("]", "]]")}]);";
                     using var rC = cmdC.ExecuteReader();
                     while (rC.Read())
                     {
@@ -179,7 +209,7 @@
                 if (dateCol is not null)
                 {
                     using var cmdD = conn.CreateCommand();
-                    cmdD.CommandText = $"SELECT DISTINCT [{dateCol}] FROM [{tbl}] WHERE [{dateCol}] IS NOT NULL;";
+                    cmdD.CommandText = $"SELECT DISTINCT [{dateCol.Replace("]", "]]")}] FROM [{tbl.Replace("]", "]]")}] WHERE [{dateCol.Replace("]", "]]")}] IS NOT NULL;";
                     using var rD = cmdD.ExecuteReader();
                     while (rD.Read())
                     {
@@ -298,6 +328,7 @@
             double sumUp = 0.0, sumDown = 0.0, sumExp = 0.0;
             foreach (var u in unitList)
             {
+                if (u.Excluded) continue;
                 if (u.Devices.TryGetValue(code, out var dev))
                 {
                     sumUp += dev.UptimeSeconds;
@@ -315,6 +346,7 @@
         {
             foreach (var u in unitList)
             {
+                if (u.Excluded) continue;
                 if (u.Devices.TryGetValue(code, out var dev))
                 {
                     combUp += dev.UptimeSeconds;
@@ -327,6 +359,122 @@
         double combCov = combExp > 0.0 ? Math.Min(100.0, ((combUp + combDown) / combExp) * 100.0) : 0.0;
         summaryCards["Overall"] = (combAvail, combCov, latestTargetCount);
 
+        var excludedUnitNames = unitList.Where(u => u.Excluded).Select(u => u.MachineName.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var cyclePayloadByTruck = new Dictionary<string, (long TotalCount, long AutoCount, long EditCount, double? CyclePct, long GoodCount, long BadCount, double? PayloadPct, string Summary)>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(Cfg.SqlConnectionString))
+        {
+            try
+            {
+                string startWitaStr = $"{startRunDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} 00:00:00";
+                string endWitaStr = $"{endRunDate.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} 00:00:00";
+                const string cyclePayloadSql = @"
+SET NOCOUNT ON;
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+DECLARE @start_wita      datetime2(0)   = CAST(? AS datetime2(0));
+DECLARE @end_wita        datetime2(0)   = CAST(? AS datetime2(0));
+DECLARE @start_utc       datetime2(0)   = DATEADD(HOUR, -8, @start_wita);
+DECLARE @end_utc         datetime2(0)   = DATEADD(HOUR, -8, @end_wita);
+DECLARE @MinPayload      decimal(18, 2) = 67000;
+DECLARE @MinAvailability decimal(6, 2)  = 98.00;
+
+WITH UnitCycleSummary AS (
+    SELECT
+        LTRIM(RTRIM(C.PRIMARYMACHINENAME)) AS TruckName,
+        COUNT_BIG(*) AS TotalCycle,
+        SUM(CASE WHEN C.CREATIONMODE IN (0, 1) THEN 1 ELSE 0 END) AS AutomaticCycle,
+        SUM(CASE WHEN C.CREATIONMODE BETWEEN 2 AND 6 THEN 1 ELSE 0 END) AS EditCycle,
+        SUM(CASE WHEN C.PAYLOAD >= @MinPayload THEN 1 ELSE 0 END) AS PayloadGood,
+        SUM(CASE WHEN C.PAYLOAD < @MinPayload OR C.PAYLOAD IS NULL THEN 1 ELSE 0 END) AS PayloadBad
+    FROM [mshist_rep].[dbo].[CYCLE] C WITH (INDEX(idx_STARTTIME_UTC), NOLOCK)
+    WHERE
+        C.STARTTIME_UTC >= @start_utc
+        AND C.STARTTIME_UTC < @end_utc
+        AND (C.PRIMARYMACHINENAME LIKE 'CT%' OR C.PRIMARYMACHINENAME LIKE 'KT%')
+        AND DATEPART(HOUR, DATEADD(HOUR, 8, C.STARTTIME_UTC)) <> 12
+    GROUP BY LTRIM(RTRIM(C.PRIMARYMACHINENAME))
+)
+SELECT
+    TruckName,
+    TotalCycle,
+    AutomaticCycle,
+    EditCycle,
+    CAST(AutomaticCycle * 100.0 / NULLIF(TotalCycle, 0) AS decimal(6, 2)) AS CycleAvailability,
+    PayloadGood,
+    PayloadBad,
+    CAST(PayloadGood * 100.0 / NULLIF(TotalCycle, 0) AS decimal(6, 2)) AS PayloadAvailability,
+    CASE
+        WHEN AutomaticCycle * 100.0 / NULLIF(TotalCycle, 0) >= @MinAvailability
+         AND PayloadGood * 100.0 / NULLIF(TotalCycle, 0) >= @MinAvailability
+        THEN 'GOOD'
+        ELSE 'BAD'
+    END AS Summary
+FROM UnitCycleSummary;";
+
+                using var odbcConn = new OdbcConnection(Cfg.SqlConnectionString);
+                odbcConn.Open();
+                using var odbcCmd = new OdbcCommand(cyclePayloadSql, odbcConn);
+                odbcCmd.CommandTimeout = 60;
+                odbcCmd.Parameters.Add(new OdbcParameter { OdbcType = OdbcType.VarChar, Size = 32, Value = startWitaStr });
+                odbcCmd.Parameters.Add(new OdbcParameter { OdbcType = OdbcType.VarChar, Size = 32, Value = endWitaStr });
+                using var rdr = odbcCmd.ExecuteReader();
+                while (rdr.Read())
+                {
+                    if (rdr.IsDBNull(0)) continue;
+                    string truck = rdr.GetString(0).Trim();
+                    if (string.IsNullOrEmpty(truck) || excludedUnitNames.Contains(truck)) continue;
+
+                    long tot = rdr.IsDBNull(1) ? 0L : Convert.ToInt64(rdr.GetValue(1), CultureInfo.InvariantCulture);
+                    long auto = rdr.IsDBNull(2) ? 0L : Convert.ToInt64(rdr.GetValue(2), CultureInfo.InvariantCulture);
+                    long edit = rdr.IsDBNull(3) ? 0L : Convert.ToInt64(rdr.GetValue(3), CultureInfo.InvariantCulture);
+                    double? cycPct = rdr.IsDBNull(4) ? null : Convert.ToDouble(rdr.GetValue(4), CultureInfo.InvariantCulture);
+                    long good = rdr.IsDBNull(5) ? 0L : Convert.ToInt64(rdr.GetValue(5), CultureInfo.InvariantCulture);
+                    long bad = rdr.IsDBNull(6) ? 0L : Convert.ToInt64(rdr.GetValue(6), CultureInfo.InvariantCulture);
+                    double? payPct = rdr.IsDBNull(7) ? null : Convert.ToDouble(rdr.GetValue(7), CultureInfo.InvariantCulture);
+                    string summary = rdr.IsDBNull(8) ? "BAD" : rdr.GetString(8);
+
+                    cyclePayloadByTruck[truck] = (tot, auto, edit, cycPct, good, bad, payPct, summary);
+                }
+            } catch (Exception sqlEx) { cyclePayloadWarning = $"Cycle & Payload gagal dimuat: {sqlEx.Message}"; }
+        }
+
+        long allAutoCycles = 0L;
+        long allEditCycles = 0L;
+        long allGoodPayload = 0L;
+        long allBadPayload = 0L;
+        long allTotalCycles = 0L;
+        int trucksWithCycle = 0;
+
+        foreach (var kv in cyclePayloadByTruck)
+        {
+            allAutoCycles += kv.Value.AutoCount;
+            allEditCycles += kv.Value.EditCount;
+            allGoodPayload += kv.Value.GoodCount;
+            allBadPayload += kv.Value.BadCount;
+            allTotalCycles += kv.Value.TotalCount;
+            if (kv.Value.TotalCount > 0) trucksWithCycle++;
+        }
+
+        double? overallCyclePct = allTotalCycles > 0L ? (allAutoCycles * 100.0 / allTotalCycles) : null;
+        double? overallPayloadPct = allTotalCycles > 0L ? (allGoodPayload * 100.0 / allTotalCycles) : null;
+        cycleSummary = (overallCyclePct, allAutoCycles, allEditCycles, allTotalCycles, trucksWithCycle);
+        payloadSummary = (overallPayloadPct, allGoodPayload, allBadPayload, allTotalCycles, trucksWithCycle);
+
+        foreach (var u in unitList)
+        {
+            if (cyclePayloadByTruck.TryGetValue(u.MachineName.Trim(), out var cp) && cp.TotalCount > 0)
+            {
+                u.CycleAutoCount = cp.AutoCount;
+                u.CycleEditCount = cp.EditCount;
+                u.CycleTotalCount = cp.TotalCount;
+                u.CyclePct = cp.CyclePct ?? ((cp.AutoCount * 100.0) / cp.TotalCount);
+                u.PayloadGoodCount = cp.GoodCount;
+                u.PayloadBadCount = cp.BadCount;
+                u.PayloadPct = cp.PayloadPct ?? ((cp.GoodCount * 100.0) / cp.TotalCount);
+                u.CyclePayloadSummary = cp.Summary;
+            }
+        }
+
         topHighest = unitList
             .Where(u => u.OverallPct.HasValue)
             .OrderByDescending(u => u.OverallPct!.Value)
@@ -335,8 +483,7 @@
             .Take(10)
             .ToList();
 
-        topLowest = unitList
-            .OrderBy(u => u.OverallPct ?? -1.0)
+        topLowest = unitList.Where(u => !u.Excluded).OrderBy(u => u.OverallPct ?? -1.0)
             .ThenBy(u => u.OverallObservedSeconds)
             .ThenBy(u => u.MachineName, StringComparer.OrdinalIgnoreCase)
             .Take(10)
@@ -362,7 +509,7 @@
         {
             _cacheKey = reqKey;
             _cacheExpiresUtc = DateTime.UtcNow.AddSeconds(60);
-            _cachedAll = (summaryCards, unitList, topHighest, topLowest, topLoader, topHauler, startRunDate, endRunDate, totalDaysCount, excludedLatestCount);
+            _cachedAll = (summaryCards, unitList, topHighest, topLowest, topLoader, topHauler, startRunDate, endRunDate, totalDaysCount, excludedLatestCount, cycleSummary, payloadSummary);
         }
 
         RenderPage:;
@@ -385,37 +532,45 @@
   <script src="/js/signalr.min.js"></script>
   <style>
     :root {
-      --bg-canvas: #000000;
-      --bg-page: #000000;
-      --bg-topbar: #313131;
-      --bg-card: #2c2c2c;
-      --bg-card-elevated: #3a3a3a;
-      --bg-card-hover: #3b3b3b;
-      --border-subtle: rgba(133, 133, 133, 0.658);
-      --border-hover: rgba(148, 163, 184, 0.36);
+      --bg-canvas: #0b0c0e;
+      --bg-topbar: #14161a;
+      --bg-card: #191b20;
+      --bg-card-elevated: #21242b;
+      --bg-card-hover: #252830;
+      --border-subtle: #2b2e36;
+      --border-hover: #434854;
 
-      --text-primary: #ffffff;
-      --text-secondary: #e2e8f0;
-      --text-muted: #a3a3a3;
+      --text-primary: #f4f4f6;
+      --text-secondary: #d4d7de;
+      --text-muted: #9499a6;
 
-      --ok: #2dff37;
-      --ok-bg: rgba(68, 170, 0, 0.24);
-      --ok-border: rgba(52, 211, 20, 0.836);
-      --ok-text: #9aff86;
+      --ok: #38b882;
+      --ok-bg: #16382a;
+      --ok-border: #2d8a63;
+      --ok-text: #d8f3dc;
 
-      --warn: #fff126;
-      --warn-bg: rgba(161, 137, 0, 0.24);
-      --warn-border: rgba(209, 188, 0, 0.822);
-      --warn-text: #ffeb55;
+      --warn: #e3a836;
+      --warn-bg: #3b2d14;
+      --warn-border: #b58328;
+      --warn-text: #fef0c3;
 
-      --crit: #fc2020;
-      --crit-bg: rgba(199, 0, 0, 0.28);
-      --crit-border: rgba(226, 0, 0, 0.925);
-      --crit-text: #ff6b6b;
+      --orange: #e67d49;
+      --orange-bg: #402214;
+      --orange-border: #bd6338;
+      --orange-text: #fde0cc;
 
-      --neutral-bg: rgba(148, 163, 184, 0.12);
-      --neutral-border: rgba(148, 163, 184, 0.34);
-      --neutral-text: #cbd5e1;
+      --crit: #e65c6e;
+      --crit-bg: #40171e;
+      --crit-border: #b84454;
+      --crit-text: #ffe0e5;
+
+      --bd-bg: #132c38;
+      --bd-border: #2f7491;
+      --bd-text: #bae6fd;
+
+      --neutral-bg: #1f232b;
+      --neutral-border: #474f5e;
+      --neutral-text: #a8b0bd;
 
       --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -435,7 +590,7 @@
     }
 
     *:focus-visible {
-      outline: 2px solid var(--ok-border);
+      outline: 2px solid #38bdf8;
       outline-offset: 2px;
     }
     .sidebar {
@@ -449,102 +604,49 @@
       border-right: 1px solid var(--border-subtle);
       display: flex;
       flex-direction: column;
-      transition: width 0.18s ease;
-      overflow: hidden;
-    }
-    .sidebar.expanded { width: 224px; }
-    .sidebar-top {
-      display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 5px;
-      min-height: 55px;
-      border-bottom: 1px solid var(--border-subtle);
-      flex-shrink: 0;
+      padding: 8px 5px;
     }
-    .sidebar-toggle {
-      width: 44px;
-      height: 44px;
-      flex-shrink: 0;
-      background: var(--bg-card);
-      color: var(--text-primary);
-      border: 1px solid var(--border-subtle);
-      border-radius: 7px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-    .sidebar-toggle:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--border-hover);
-    }
-    .sidebar-brand {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      color: var(--text-secondary);
-      white-space: nowrap;
-      opacity: 0;
-      transition: opacity 0.14s ease;
-    }
-    .sidebar.expanded .sidebar-brand { opacity: 1; }
     .sidebar-nav {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 8px 5px;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
     }
     .sidebar-link {
-      min-height: 44px;
-      padding: 0 12px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
       border-radius: 7px;
       border: 1px solid transparent;
       color: var(--text-secondary);
       text-decoration: none;
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
+      justify-content: center;
       cursor: pointer;
-      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     .sidebar-link:hover {
       background: var(--bg-card);
-      border-color: var(--border-subtle);
+      border-color: var(--border-hover);
       color: var(--text-primary);
     }
     .sidebar-link.active {
-      background: var(--bg-card);
+      background: var(--ok-bg);
       border-color: var(--ok-border);
       color: var(--ok-text);
-      font-weight: 700;
     }
-    .sidebar-ico { width: 18px; height: 18px; flex-shrink: 0; }
-    .sidebar-lbl {
-      font-size: 12px;
-      font-weight: 600;
-      opacity: 0;
-      transition: opacity 0.14s ease;
+    .sidebar-ico {
+      width: 19px;
+      height: 19px;
+      flex-shrink: 0;
     }
-    .sidebar.expanded .sidebar-lbl { opacity: 1; }
-    .sidebar-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      z-index: 40;
-    }
-
     .app-main {
       margin-left: 54px;
       width: calc(100% - 54px);
       min-height: 100vh;
-      transition: margin-left 0.18s ease, width 0.18s ease;
-    }
-    body.sidebar-open .app-main {
-      margin-left: 224px;
-      width: calc(100% - 224px);
     }
 
     .topbar {
@@ -580,7 +682,7 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: var(--ok-border);
+      background: var(--ok);
       display: inline-block;
     }
 
@@ -594,6 +696,7 @@
     }
     .ctrl-group {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
     }
@@ -619,16 +722,17 @@
       border-color: var(--border-hover);
     }
     .btn-export {
-      border-color: var(--ok-border);
+      border-color: #2e6f49;
       color: var(--ok-text);
-      background: var(--ok-bg);
+      background: #13261b;
     }
     .btn-export:hover {
-      background: rgba(34, 197, 94, 0.22);
-      border-color: var(--ok-text);
+      background: #193324;
+      border-color: #3a8c5c;
     }
     .btn-active {
-      border-color: var(--ok-border);
+      border-color: #2e6f49;
+      background: #13261b;
       color: var(--ok-text);
     }
 
@@ -649,44 +753,42 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: 1.16fr repeat(4, minmax(0, 1fr));
-      gap: 12px;
+      grid-template-columns: 1.16fr repeat(6, minmax(0, 1fr));
+      gap: 10px;
       margin-bottom: 16px;
       align-items: stretch;
     }
     .kpi-card {
       background: var(--bg-card);
-      border: 1.5px solid var(--border-subtle);
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
-      padding: 14px 16px;
+      padding: 13px 14px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+      gap: 9px;
+      transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease;
     }
     .kpi-card:hover {
       transform: translateY(-1px);
-      border-color: var(--border-hover);
     }
 
-    /* Warna dinamis berdasarkan hasil availability untuk SEMUA 5 card KPI */
     .kpi-card.tone-card-ok {
-      border-color: var(--ok-border);
-      background: linear-gradient(180deg, rgba(45, 255, 55, 0.11) 0%, #242a25 100%);
+      border-color: #2e6f49;
+      background: #141e19;
     }
     .kpi-card.tone-card-warn {
-      border-color: var(--warn-border);
-      background: linear-gradient(180deg, rgba(255, 241, 38, 0.11) 0%, #2b2920 100%);
+      border-color: #7c6522;
+      background: #1e1b13;
     }
     .kpi-card.tone-card-crit {
-      border-color: var(--crit-border);
-      background: linear-gradient(180deg, rgba(252, 32, 32, 0.13) 0%, #2c2121 100%);
+      border-color: #99333b;
+      background: #201416;
     }
     .kpi-card.tone-card-neutral {
-      border-color: var(--neutral-border);
-      background: linear-gradient(180deg, rgba(148, 163, 184, 0.08) 0%, #262626 100%);
+      border-color: #383a42;
+      background: #18191d;
     }
 
     .kpi-head {
@@ -694,10 +796,10 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
     }
     .kpi-label {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       letter-spacing: 0.04em;
       text-transform: uppercase;
@@ -705,28 +807,28 @@
     }
     .kpi-tag {
       font-family: var(--font-mono);
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 2px 6px;
       border-radius: 4px;
       border: 1px solid var(--border-subtle);
-      background: rgba(0, 0, 0, 0.45);
+      background: var(--bg-canvas);
       color: var(--text-secondary);
       white-space: nowrap;
     }
 
     .donut-wrap {
       position: relative;
-      width: 108px;
-      height: 108px;
+      width: 102px;
+      height: 102px;
       display: grid;
       place-items: center;
       margin: 2px 0;
       flex-shrink: 0;
     }
     .kpi-card.primary .donut-wrap {
-      width: 120px;
-      height: 120px;
+      width: 114px;
+      height: 114px;
     }
     .donut-svg {
       width: 100%;
@@ -736,7 +838,7 @@
     }
     .donut-track {
       fill: none;
-      stroke: rgba(255, 255, 255, 0.11);
+      stroke: #262932;
       stroke-width: 9;
     }
     .kpi-card.primary .donut-track {
@@ -765,23 +867,23 @@
       justify-content: center;
       text-align: center;
       pointer-events: none;
-      padding: 0 10px;
+      padding: 0 8px;
     }
     .donut-val {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
       line-height: 1.1;
       letter-spacing: -0.02em;
     }
     .kpi-card.primary .donut-val {
-      font-size: 20px;
+      font-size: 19px;
     }
     .donut-state {
       margin-top: 3px;
       font-family: var(--font-mono);
-      font-size: 9px;
+      font-size: 8.5px;
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -790,14 +892,14 @@
 
     .kpi-foot {
       width: 100%;
-      padding-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      padding-top: 7px;
+      border-top: 1px solid var(--border-subtle);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
       font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-size: 10px;
       color: var(--text-secondary);
     }
     .kpi-foot strong {
@@ -805,9 +907,8 @@
       font-weight: 700;
     }
 
-    /* Grafik Trend Availability R, D, P (100% - 0% vs Jam) */
     .trend-panel {
-      background: #1c1c1c;
+      background: var(--bg-topbar);
       border: 1px solid var(--border-subtle);
       border-radius: 10px;
       padding: 14px 16px 12px;
@@ -842,7 +943,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 700;
@@ -851,10 +952,10 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 3px 8px;
+      padding: 4px 9px;
       border-radius: 5px;
-      background: #262626;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
     }
     .legend-swatch {
       width: 12px;
@@ -873,33 +974,33 @@
       overflow: visible;
     }
     .trend-grid-line {
-      stroke: rgba(255, 255, 255, 0.09);
+      stroke: #22252c;
       stroke-width: 1;
     }
     .trend-grid-line.zero {
-      stroke: rgba(255, 255, 255, 0.22);
+      stroke: #3f4452;
     }
     .trend-axis-label {
-      fill: #a3a3a3;
+      fill: #9499a6;
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 600;
     }
     .trend-line {
       fill: none;
-      stroke-width: 2.3;
+      stroke-width: 2.2;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
     .trend-line-r { stroke: #38bdf8; }
-    .trend-line-d { stroke: #fbbf24; }
-    .trend-line-p { stroke: #c084fc; }
+    .trend-line-d { stroke: #facc15; }
+    .trend-line-p { stroke: #4ade80; }
     .trend-tooltip {
       position: absolute;
       top: 8px;
       right: 10px;
-      background: rgba(18, 18, 18, 0.94);
-      border: 1px solid var(--border-subtle);
+      background: #101216;
+      border: 1px solid var(--border-hover);
       border-radius: 6px;
       padding: 6px 10px;
       font-family: var(--font-mono);
@@ -907,6 +1008,7 @@
       color: var(--text-primary);
       pointer-events: none;
       display: none;
+      flex-wrap: wrap;
       gap: 10px;
       align-items: center;
       z-index: 5;
@@ -927,6 +1029,7 @@
       color: var(--text-secondary);
       margin-bottom: 10px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
@@ -970,8 +1073,8 @@
       background: var(--bg-card);
       color: var(--text-secondary);
     }
-    .rank-badge.ok { border-color: var(--ok-border); color: var(--ok-text); background: var(--ok-bg); }
-    .rank-badge.crit { border-color: var(--crit-border); color: var(--crit-text); background: var(--crit-bg); }
+    .rank-badge.ok { border-color: #2e6f49; color: var(--ok-text); background: #13261b; }
+    .rank-badge.crit { border-color: #99333b; color: var(--crit-text); background: #2b1215; }
 
     .table-scroll {
       width: 100%;
@@ -983,12 +1086,12 @@
       font-size: 12px;
     }
     th, td {
-      padding: 8px 10px;
+      padding: 8px 9px;
       border-bottom: 1px solid var(--border-subtle);
       white-space: nowrap;
     }
     th {
-      background: #242424;
+      background: var(--bg-topbar);
       color: var(--text-secondary);
       font-size: 10px;
       font-weight: 700;
@@ -1025,14 +1128,14 @@
     .bd-pill {
       display: inline-block;
       margin-left: 5px;
-      padding: 1px 5px;
+      padding: 1px 6px;
       border-radius: 4px;
       font-family: var(--font-mono);
       font-size: 10px;
       font-weight: 700;
-      background: var(--crit-bg);
-      border: 1px solid var(--crit-border);
-      color: var(--crit-text);
+      background: var(--bd-bg);
+      border: 1px solid var(--bd-border);
+      color: var(--bd-text);
     }
 
     .detail-toolbar {
@@ -1051,7 +1154,9 @@
     }
     .search-input {
       min-height: 44px;
-      min-width: 220px;
+      min-width: 0;
+      width: 220px;
+      max-width: 100%;
       padding: 0 12px;
       border-radius: 7px;
       border: 1px solid var(--border-subtle);
@@ -1072,7 +1177,8 @@
       z-index: 2;
     }
     .status-badge {
-      padding: 2px 7px;
+      display: inline-block;
+      padding: 2px 8px;
       border-radius: 4px;
       font-size: 10px;
       font-weight: 700;
@@ -1081,8 +1187,9 @@
     }
     .Green { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
     .Yellow { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
-    .Orange { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .Orange { background: var(--orange-bg); border-color: var(--orange-border); color: var(--orange-text); }
     .Red { background: var(--crit-bg); border-color: var(--crit-border); color: var(--crit-text); }
+    .Neutral { background: var(--neutral-bg); border-color: var(--neutral-border); color: var(--neutral-text); }
 
     .empty-row {
       text-align: center;
@@ -1090,56 +1197,66 @@
       padding: 18px 10px;
     }
 
-    @@media (max-width: 1180px) {
-      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @@media (max-width: 1360px) {
+      .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .ranking-grid { grid-template-columns: 1fr; }
     }
     @@media (max-width: 768px) {
-      .sidebar.expanded { box-shadow: 6px 0 24px rgba(0, 0, 0, 0.75); }
-      body.sidebar-open .app-main { margin-left: 54px; width: calc(100% - 54px); }
-      body.sidebar-open .sidebar-backdrop { display: block; }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @@media (max-width: 640px) {
+      .sidebar {
+        position: static;
+        width: 100%;
+        height: auto;
+        flex-direction: row;
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+        padding: 6px 12px;
+      }
+      .sidebar-nav {
+        flex-direction: row;
+      }
+      .app-main {
+        margin-left: 0;
+        width: 100%;
+      }
+      .header-actions {
+        margin-left: 0;
+        justify-content: flex-start;
+      }
     }
     @@media (max-width: 540px) {
       .kpi-grid { grid-template-columns: 1fr; }
       .container { padding: 12px; }
+      .search-input { width: 100%; }
     }
     @@media (prefers-reduced-motion: reduce) {
-      .sidebar, .sidebar-brand, .sidebar-lbl, .app-main { transition: none; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
   <aside id="appSidebar" class="sidebar" aria-label="Menu Navigasi Utama">
-    <div class="sidebar-top">
-      <button type="button" id="sidebarToggle" class="sidebar-toggle" aria-expanded="false" aria-controls="sidebarNav" aria-label="Buka atau tutup sidebar" title="Menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
-      </button>
-      <span class="sidebar-brand">NAVIGASI</span>
-    </div>
     <nav id="sidebarNav" class="sidebar-nav">
-      <a class="sidebar-link" href="/" title="Live Telemetry">
+      <a class="sidebar-link" href="/" aria-label="Live Telemetry" title="Live Telemetry">
         <svg class="sidebar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
         </svg>
-        <span class="sidebar-lbl">Live Telemetry</span>
       </a>
-      <a class="sidebar-link active" href="/report/sqlite" aria-current="page" title="Availability Dashboard">
+      <a class="sidebar-link active" href="/report/sqlite" aria-current="page" aria-label="Availability Dashboard" title="Availability Dashboard">
         <svg class="sidebar-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="7" height="9" rx="1"></rect>
           <rect x="14" y="3" width="7" height="5" rx="1"></rect>
           <rect x="14" y="12" width="7" height="9" rx="1"></rect>
           <rect x="3" y="16" width="7" height="5" rx="1"></rect>
         </svg>
-        <span class="sidebar-lbl">Availability Dashboard</span>
       </a>
     </nav>
   </aside>
-  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
 
   <div class="app-main">
     <header class="topbar">
@@ -1156,7 +1273,7 @@
             <span>Periode Awal Running: @startRunDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) s/d @endRunDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) (@totalDaysCount hari)</span>
           }
           <span>| Total @unitList.Count unit</span>
-          <span>| Overall = Radio + Display + PLE (GPS terpisah)</span>
+          <span>| Overall = Radio + Display + PLE (GPS, Cycle &amp; Payload terpisah)</span>
         </div>
       </div>
 
@@ -1194,6 +1311,10 @@
       @if (!string.IsNullOrEmpty(error))
       {
         <div class="err-banner" role="alert">@error</div>
+      }
+      @if (!string.IsNullOrEmpty(cyclePayloadWarning))
+      {
+        <div class="err-banner" role="alert">@cyclePayloadWarning</div>
       }
 
       @if (summaryCards.Count > 0)
@@ -1252,8 +1373,97 @@
                 </div>
 
                 <div class="kpi-foot">
-                  <span>Cov <strong class="kpi-cov">@($"{stat.Cov:F1}%")</strong></span>
+                  <span>Cov <strong class="kpi-cov">@($"{stat.Cov.ToString("F1", CultureInfo.InvariantCulture)}%")</strong></span>
                   <span>Target <strong class="kpi-targets">@stat.Targets</strong> unit</span>
+                </div>
+              </article>
+            }
+
+            @{
+              var cycTone = CyclePayloadTone(cycleSummary.AvailPct);
+              var cycStateLabel = cycTone switch
+              {
+                "ok" => "GOOD",
+                "warn" => "BAD (<98%)",
+                "crit" => "BAD",
+                _ => "N/A"
+              };
+              double cycClamped = cycleSummary.AvailPct.HasValue ? Math.Clamp(cycleSummary.AvailPct.Value, 0.0, 100.0) : 0.0;
+              const double cycRadius = 44.0;
+              double cycCirc = 2.0 * Math.PI * cycRadius;
+              double cycOffset = cycleSummary.AvailPct.HasValue
+                ? cycCirc * (1.0 - (cycClamped / 100.0))
+                : cycCirc;
+              string cycCircStr = cycCirc.ToString("F2", CultureInfo.InvariantCulture);
+              string cycOffsetStr = cycOffset.ToString("F2", CultureInfo.InvariantCulture);
+
+              <article class="kpi-card tone-card-@cycTone" data-kpi-key="Cycle">
+                <div class="kpi-head">
+                  <span class="kpi-label">Cycle</span>
+                  <span class="kpi-tag">AUTO (0-1)</span>
+                </div>
+
+                <div class="donut-wrap" role="img" aria-label="@($"Cycle availability {FmtPct(cycleSummary.AvailPct)}, status {cycStateLabel}")">
+                  <svg class="donut-svg" viewBox="0 0 104 104" aria-hidden="true">
+                    <circle class="donut-track" cx="52" cy="52" r="44"></circle>
+                    <circle class="donut-fill stroke-@cycTone"
+                            cx="52"
+                            cy="52"
+                            r="44"
+                            stroke-dasharray="@cycCircStr"
+                            stroke-dashoffset="@cycOffsetStr"></circle>
+                  </svg>
+                  <div class="donut-center">
+                    <span class="donut-val tone-@cycTone">@FmtPct(cycleSummary.AvailPct)</span>
+                    <span class="donut-state">@cycStateLabel</span>
+                  </div>
+                </div>
+
+                <div class="kpi-foot">
+                  <span>Auto <strong>@($"{cycleSummary.AutoCount:N0}/{cycleSummary.TotalCount:N0}")</strong></span>
+                  <span>Unit <strong>@cycleSummary.UnitCount</strong></span>
+                </div>
+              </article>
+
+              var payTone = CyclePayloadTone(payloadSummary.AvailPct);
+              var payStateLabel = payTone switch
+              {
+                "ok" => "GOOD",
+                "warn" => "BAD (<98%)",
+                "crit" => "BAD",
+                _ => "N/A"
+              };
+              double payClamped = payloadSummary.AvailPct.HasValue ? Math.Clamp(payloadSummary.AvailPct.Value, 0.0, 100.0) : 0.0;
+              double payOffset = payloadSummary.AvailPct.HasValue
+                ? cycCirc * (1.0 - (payClamped / 100.0))
+                : cycCirc;
+              string payOffsetStr = payOffset.ToString("F2", CultureInfo.InvariantCulture);
+
+              <article class="kpi-card tone-card-@payTone" data-kpi-key="Payload">
+                <div class="kpi-head">
+                  <span class="kpi-label">Payload</span>
+                  <span class="kpi-tag">&ge; 67.000</span>
+                </div>
+
+                <div class="donut-wrap" role="img" aria-label="@($"Payload availability {FmtPct(payloadSummary.AvailPct)}, status {payStateLabel}")">
+                  <svg class="donut-svg" viewBox="0 0 104 104" aria-hidden="true">
+                    <circle class="donut-track" cx="52" cy="52" r="44"></circle>
+                    <circle class="donut-fill stroke-@payTone"
+                            cx="52"
+                            cy="52"
+                            r="44"
+                            stroke-dasharray="@cycCircStr"
+                            stroke-dashoffset="@payOffsetStr"></circle>
+                  </svg>
+                  <div class="donut-center">
+                    <span class="donut-val tone-@payTone">@FmtPct(payloadSummary.AvailPct)</span>
+                    <span class="donut-state">@payStateLabel</span>
+                  </div>
+                </div>
+
+                <div class="kpi-foot">
+                  <span>Good <strong>@($"{payloadSummary.GoodCount:N0}/{payloadSummary.TotalCount:N0}")</strong></span>
+                  <span>Unit <strong>@payloadSummary.UnitCount</strong></span>
                 </div>
               </article>
             }
@@ -1264,24 +1474,27 @@
           <div class="trend-head">
             <div class="trend-title-wrap">
               <h2 class="trend-title">Tren Availability Perangkat (Radio, Display, PLE)</h2>
-              <span id="trendMetaText" class="trend-sub">Rentang 00:00 - 23:00 | Tanggal @selectedDateStr | Menyelaraskan hasil ping terbaru...</span>
+              <span id="trendMetaText" class="trend-sub">Rentang 00:00 - 23:00 | Tanggal @selectedDateStr | Memuat data ping per jam...</span>
             </div>
             <div class="trend-legend" aria-label="Legenda Perangkat">
-              <span class="legend-pill" style="color:#38bdf8;"><span class="legend-swatch" style="background:#38bdf8;"></span>R (Radio): <strong id="legLatestR">--</strong></span>
-              <span class="legend-pill" style="color:#fbbf24;"><span class="legend-swatch" style="background:#fbbf24;"></span>D (Display): <strong id="legLatestD">--</strong></span>
-              <span class="legend-pill" style="color:#c084fc;"><span class="legend-swatch" style="background:#c084fc;"></span>P (PLE): <strong id="legLatestP">--</strong></span>
+              <span class="legend-pill" style="color:#7dd3fc;border-color:#28687d;"><span class="legend-swatch" style="background:#38bdf8;"></span>R (Radio): <strong id="legLatestR">--</strong></span>
+              <span class="legend-pill" style="color:#fde68a;border-color:#7c6522;"><span class="legend-swatch" style="background:#facc15;"></span>D (Display): <strong id="legLatestD">--</strong></span>
+              <span class="legend-pill" style="color:#86efac;border-color:#2e6f49;"><span class="legend-swatch" style="background:#4ade80;"></span>P (PLE): <strong id="legLatestP">--</strong></span>
             </div>
           </div>
 
           <div class="trend-canvas-wrap">
             <div id="trendTooltip" class="trend-tooltip" role="status"></div>
-            <svg id="rdpTrendSvg" class="trend-svg" viewBox="0 0 1080 235" preserveAspectRatio="none" role="img" aria-label="Grafik garis availability Radio, Display, dan PLE dari 100 persen hingga 0 persen berdasarkan jam"></svg>
+            <svg id="rdpTrendSvg" class="trend-svg" viewBox="0 0 1080 235" role="img" aria-label="Grafik garis availability Radio, Display, dan PLE dari 100 persen hingga 0 persen berdasarkan jam">
+              <text x="540" y="120" text-anchor="middle" class="trend-axis-label">Memuat data grafik per jam...</text>
+            </svg>
           </div>
         </section>
+
         <section aria-label="Ranking Availability Unit">
           <div class="section-title">
             <span>Ranking Top 10 Availability Unit (Sejak Awal Running)</span>
-            <span>BD/Antri Terkini: @excludedLatestCount unit</span>
+            <span>BD/Antri Terkini: @excludedLatestCount unit | Target Cycle &amp; Payload: &ge; 98.00%</span>
           </div>
 
           <div class="ranking-grid">
@@ -1300,13 +1513,15 @@
                       <th class="num">Display</th>
                       <th class="num">PLE</th>
                       <th class="num">GPS</th>
+                      <th class="num">Cycle</th>
+                      <th class="num">Payload</th>
                       <th class="num">Overall</th>
                     </tr>
                   </thead>
                   <tbody>
                     @if (topHighest.Count == 0)
                     {
-                      <tr><td colspan="7" class="empty-row">Belum ada data availability unit.</td></tr>
+                      <tr><td colspan="9" class="empty-row">Belum ada data availability unit.</td></tr>
                     }
                     else
                     {
@@ -1320,6 +1535,8 @@
                           <td class="num">@FmtPct(u.DisplayPct)</td>
                           <td class="num">@FmtPct(u.PlePct)</td>
                           <td class="num">@FmtPct(u.GpsPct)</td>
+                          <td class="num">@FmtPct(u.CyclePct)</td>
+                          <td class="num">@FmtPct(u.PayloadPct)</td>
                           <td class="num"><strong class="tone-@PctTone(u.OverallPct)">@FmtPct(u.OverallPct)</strong></td>
                         </tr>
                       }
@@ -1344,13 +1561,15 @@
                       <th class="num">Display</th>
                       <th class="num">PLE</th>
                       <th class="num">GPS</th>
+                      <th class="num">Cycle</th>
+                      <th class="num">Payload</th>
                       <th class="num">Overall</th>
                     </tr>
                   </thead>
                   <tbody>
                     @if (topLowest.Count == 0)
                     {
-                      <tr><td colspan="7" class="empty-row">Belum ada data unit.</td></tr>
+                      <tr><td colspan="9" class="empty-row">Belum ada data unit.</td></tr>
                     }
                     else
                     {
@@ -1368,6 +1587,8 @@
                           <td class="num">@FmtPct(u.DisplayPct)</td>
                           <td class="num">@FmtPct(u.PlePct)</td>
                           <td class="num">@FmtPct(u.GpsPct)</td>
+                          <td class="num">@FmtPct(u.CyclePct)</td>
+                          <td class="num">@FmtPct(u.PayloadPct)</td>
                           <td class="num">
                             @if (u.OverallPct.HasValue)
                             {
@@ -1401,13 +1622,15 @@
                       <th class="num">Display</th>
                       <th class="num">PLE</th>
                       <th class="num">GPS</th>
+                      <th class="num">Cycle</th>
+                      <th class="num">Payload</th>
                       <th class="num">Overall</th>
                     </tr>
                   </thead>
                   <tbody>
                     @if (topLoader.Count == 0)
                     {
-                      <tr><td colspan="7" class="empty-row">Belum ada data availability Loader.</td></tr>
+                      <tr><td colspan="9" class="empty-row">Belum ada data availability Loader.</td></tr>
                     }
                     else
                     {
@@ -1421,6 +1644,8 @@
                           <td class="num">@FmtPct(u.DisplayPct)</td>
                           <td class="num">@FmtPct(u.PlePct)</td>
                           <td class="num">@FmtPct(u.GpsPct)</td>
+                          <td class="num">@FmtPct(u.CyclePct)</td>
+                          <td class="num">@FmtPct(u.PayloadPct)</td>
                           <td class="num"><strong class="tone-@PctTone(u.OverallPct)">@FmtPct(u.OverallPct)</strong></td>
                         </tr>
                       }
@@ -1445,13 +1670,15 @@
                       <th class="num">Display</th>
                       <th class="num">PLE</th>
                       <th class="num">GPS</th>
+                      <th class="num">Cycle</th>
+                      <th class="num">Payload</th>
                       <th class="num">Overall</th>
                     </tr>
                   </thead>
                   <tbody>
                     @if (topHauler.Count == 0)
                     {
-                      <tr><td colspan="7" class="empty-row">Belum ada data availability Hauler.</td></tr>
+                      <tr><td colspan="9" class="empty-row">Belum ada data availability Hauler.</td></tr>
                     }
                     else
                     {
@@ -1465,6 +1692,8 @@
                           <td class="num">@FmtPct(u.DisplayPct)</td>
                           <td class="num">@FmtPct(u.PlePct)</td>
                           <td class="num">@FmtPct(u.GpsPct)</td>
+                          <td class="num">@FmtPct(u.CyclePct)</td>
+                          <td class="num">@FmtPct(u.PayloadPct)</td>
                           <td class="num"><strong class="tone-@PctTone(u.OverallPct)">@FmtPct(u.OverallPct)</strong></td>
                         </tr>
                       }
@@ -1479,7 +1708,7 @@
         <section aria-label="Rincian Availability Per Unit">
           <div class="detail-toolbar">
             <div class="section-title" style="margin-bottom:0;">
-              <span>Rincian Perangkat Semua Unit</span>
+              <span>Rincian Perangkat, Cycle &amp; Payload Semua Unit</span>
             </div>
             <div class="filter-row">
               <label for="unitSearch" style="position:absolute;width:1px;height:1px;overflow:hidden;">Cari unit</label>
@@ -1503,7 +1732,7 @@
                   <th>Tipe</th>
                   <th>IP / Sumber</th>
                   <th>Status</th>
-                  <th class="num">Loss</th>
+                  <th class="num">Loss / Catatan</th>
                   <th class="num">Uptime (j)</th>
                   <th class="num">Downtime (j)</th>
                   <th class="num">Coverage</th>
@@ -1523,21 +1752,57 @@
                     foreach (var code in allCodes)
                     {
                       if (!u.Devices.TryGetValue(code, out var d)) continue;
+                      var badgeCls = NormalizeStatusClass(d.Status);
                       <tr data-unit="@u.MachineName.ToUpperInvariant()" data-prefix="@pref">
                         <td class="num">@u.Rank</td>
                         <td class="num">@u.MachineOid</td>
                         <td class="unit-cell">@u.MachineName@if (u.Excluded) { <span class="bd-pill">BD</span> }</td>
                         <td>@TypeName(code)</td>
                         <td style="font-family:var(--font-mono);">@d.IpAddress</td>
-                        <td><span class="status-badge @d.Status">@d.Status</span></td>
-                        <td class="num">@(d.PacketLossPct.HasValue ? $"{d.PacketLossPct.Value:F1}%" : "N/A")</td>
-                        <td class="num">@($"{d.UptimeSeconds / 3600.0:F2}")</td>
-                        <td class="num">@($"{d.DowntimeSeconds / 3600.0:F2}")</td>
-                        <td class="num">@($"{d.CoveragePct:F2}%")</td>
+                        <td><span class="status-badge @badgeCls">@d.Status</span></td>
+                        <td class="num">@(d.PacketLossPct.HasValue ? $"{d.PacketLossPct.Value.ToString("F1", CultureInfo.InvariantCulture)}%" : "N/A")</td>
+                        <td class="num">@($"{(d.UptimeSeconds / 3600.0).ToString("F2", CultureInfo.InvariantCulture)}")</td>
+                        <td class="num">@($"{(d.DowntimeSeconds / 3600.0).ToString("F2", CultureInfo.InvariantCulture)}")</td>
+                        <td class="num">@($"{d.CoveragePct.ToString("F2", CultureInfo.InvariantCulture)}%")</td>
                         <td class="num"><strong>@FmtPct(d.AvailabilityPct)</strong></td>
                       </tr>
                     }
+                    if (IsHauler(u.MachineName))
+                    {
+                      var cycBadgeCls = u.CyclePct.HasValue ? (u.CyclePct.Value >= 98.0 ? "Green" : "Red") : "Neutral";
+                      var cycBadgeTxt = u.CyclePct.HasValue ? (u.CyclePct.Value >= 98.0 ? "GOOD" : "BAD") : "N/A";
+                      var payBadgeCls = u.PayloadPct.HasValue ? (u.PayloadPct.Value >= 98.0 ? "Green" : "Red") : "Neutral";
+                      var payBadgeTxt = u.PayloadPct.HasValue ? (u.PayloadPct.Value >= 98.0 ? "GOOD" : "BAD") : "N/A";
+
+                      <tr data-unit="@u.MachineName.ToUpperInvariant()" data-prefix="@pref">
+                        <td class="num">@u.Rank</td>
+                        <td class="num">@u.MachineOid</td>
+                        <td class="unit-cell">@u.MachineName@if (u.Excluded) { <span class="bd-pill">BD</span> }</td>
+                        <td>Cycle</td>
+                        <td style="font-family:var(--font-mono);">@(u.CycleTotalCount > 0 ? $"CYCLE ({u.CycleAutoCount}/{u.CycleTotalCount} auto)" : "CYCLE (0)")</td>
+                        <td><span class="status-badge @cycBadgeCls">@cycBadgeTxt</span></td>
+                        <td class="num">@(u.CycleTotalCount > 0 ? $"Edit: {u.CycleEditCount}" : "N/A")</td>
+                        <td class="num">-</td>
+                        <td class="num">-</td>
+                        <td class="num">@(u.CycleTotalCount > 0 ? "100.00%" : "0.00%")</td>
+                        <td class="num"><strong>@FmtPct(u.CyclePct)</strong></td>
+                      </tr>
+                      <tr data-unit="@u.MachineName.ToUpperInvariant()" data-prefix="@pref">
+                        <td class="num">@u.Rank</td>
+                        <td class="num">@u.MachineOid</td>
+                        <td class="unit-cell">@u.MachineName@if (u.Excluded) { <span class="bd-pill">BD</span> }</td>
+                        <td>Payload</td>
+                        <td style="font-family:var(--font-mono);">@(u.CycleTotalCount > 0 ? $"PAYLOAD >=67t ({u.PayloadGoodCount}/{u.CycleTotalCount})" : "PAYLOAD (0)")</td>
+                        <td><span class="status-badge @payBadgeCls">@payBadgeTxt</span></td>
+                        <td class="num">@(u.CycleTotalCount > 0 ? $"Bad: {u.PayloadBadCount}" : "N/A")</td>
+                        <td class="num">-</td>
+                        <td class="num">-</td>
+                        <td class="num">@(u.CycleTotalCount > 0 ? "100.00%" : "0.00%")</td>
+                        <td class="num"><strong>@FmtPct(u.PayloadPct)</strong></td>
+                      </tr>
+                    }
                   }
+                  <tr id="detailEmptyFilterRow" style="display:none;"><td colspan="11" class="empty-row">Tidak ada unit yang cocok dengan filter.</td></tr>
                 }
               </tbody>
             </table>
@@ -1548,35 +1813,35 @@
   </div>
 
   <script>
-    const appSidebar = document.getElementById("appSidebar");
-    const sidebarToggle = document.getElementById("sidebarToggle");
-    const sidebarBackdrop = document.getElementById("sidebarBackdrop");
-
-    function setSidebarExpanded(open) {
-      appSidebar.classList.toggle("expanded", open);
-      document.body.classList.toggle("sidebar-open", open);
-      sidebarToggle.setAttribute("aria-expanded", String(open));
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
-
-    sidebarToggle.addEventListener("click", () => setSidebarExpanded(!appSidebar.classList.contains("expanded")));
-    sidebarBackdrop.addEventListener("click", () => setSidebarExpanded(false));
-    document.addEventListener("keydown", e => {
-      if (e.key === "Escape" && appSidebar.classList.contains("expanded")) setSidebarExpanded(false);
-    });
 
     const searchInput = document.getElementById("unitSearch");
     const prefixBtns = Array.from(document.querySelectorAll("[data-prefix]"));
     const detailRows = Array.from(document.querySelectorAll("#detailTable tbody tr[data-unit]"));
+    const detailEmptyFilterRow = document.getElementById("detailEmptyFilterRow");
     let activePrefix = "ALL";
 
     function applyDetailFilter() {
       const q = (searchInput?.value || "").trim().toUpperCase();
+      let visibleCount = 0;
       for (const row of detailRows) {
         const unit = row.dataset.unit || "";
         const pref = row.dataset.prefix || "";
         const matchPrefix = activePrefix === "ALL" || pref === activePrefix;
         const matchText = !q || unit.includes(q);
-        row.style.display = (matchPrefix && matchText) ? "" : "none";
+        const show = matchPrefix && matchText;
+        row.style.display = show ? "" : "none";
+        if (show) visibleCount++;
+      }
+      if (detailEmptyFilterRow && detailRows.length > 0) {
+        detailEmptyFilterRow.style.display = visibleCount === 0 ? "" : "none";
       }
     }
 
@@ -1643,30 +1908,53 @@
       }
 
       const tgtEl = card.querySelector(".kpi-targets");
-      if (tgtEl && targets !== null && targets !== undefined) {
+      if (tgtEl && targets !== null && targets !== undefined && !Number.isNaN(Number(targets))) {
         tgtEl.textContent = String(targets);
       }
     }
 
+    const trendSvgEl = document.getElementById("rdpTrendSvg");
+    const trendTooltipEl = document.getElementById("trendTooltip");
+    if (trendSvgEl && trendTooltipEl) {
+      trendSvgEl.addEventListener("mouseleave", () => {
+        trendTooltipEl.classList.remove("visible");
+      });
+    }
+
     function renderRdpTrendChart(payload) {
-      const svg = document.getElementById("rdpTrendSvg");
+      const svg = trendSvgEl;
       const metaEl = document.getElementById("trendMetaText");
-      const tooltipEl = document.getElementById("trendTooltip");
-      if (!svg || !payload || !Array.isArray(payload.hours)) return;
+      const tooltipEl = trendTooltipEl;
+      if (!svg) return;
+
+      const ns = "http://www.w3.org/2000/svg";
+      const rectW = Math.max(320, Math.round(svg.getBoundingClientRect().width || 1080));
+      const W = rectW, H = 235;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+      if (!payload || !Array.isArray(payload.hours) || payload.hours.length === 0) {
+        svg.innerHTML = "";
+        const emptyTxt = document.createElementNS(ns, "text");
+        emptyTxt.setAttribute("x", String(Math.round(W / 2)));
+        emptyTxt.setAttribute("y", "120");
+        emptyTxt.setAttribute("text-anchor", "middle");
+        emptyTxt.setAttribute("class", "trend-axis-label");
+        emptyTxt.textContent = "Belum ada sampel ping per jam pada tanggal ini.";
+        svg.appendChild(emptyTxt);
+        return;
+      }
 
       const hours = payload.hours;
-      const W = 1080, H = 235;
-      const padL = 46, padR = 18, padT = 16, padB = 30;
+      const maxIdx = Math.max(1, hours.length - 1);
+      const padL = 44, padR = 16, padT = 16, padB = 30;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
 
-      const xFor = i => padL + (i / 23) * plotW;
+      const xFor = i => padL + (i / maxIdx) * plotW;
       const yFor = pct => padT + ((100 - Math.max(0, Math.min(100, pct))) / 100) * plotH;
 
-      const ns = "http://www.w3.org/2000/svg";
       svg.innerHTML = "";
 
-      // Grid horizontal Y: 100% (atas) ke 0% (bawah)
       [100, 75, 50, 25, 0].forEach(level => {
         const y = yFor(level);
         const line = document.createElementNS(ns, "line");
@@ -1686,10 +1974,10 @@
         svg.appendChild(lbl);
       });
 
-      // Grid vertikal & label X (Jam 00:00 s/d 23:00)
+      const step = W < 560 ? 4 : 2;
       hours.forEach((h, idx) => {
         const x = xFor(idx);
-        if (idx % 2 === 0 || idx === 23) {
+        if (idx % step === 0 || idx === maxIdx) {
           const vLine = document.createElementNS(ns, "line");
           vLine.setAttribute("x1", x.toFixed(1));
           vLine.setAttribute("x2", x.toFixed(1));
@@ -1701,17 +1989,17 @@
           const xLbl = document.createElementNS(ns, "text");
           xLbl.setAttribute("x", x.toFixed(1));
           xLbl.setAttribute("y", String(H - 8));
-          xLbl.setAttribute("text-anchor", idx === 0 ? "start" : (idx === 23 ? "end" : "middle"));
+          xLbl.setAttribute("text-anchor", idx === 0 ? "start" : (idx === maxIdx ? "end" : "middle"));
           xLbl.setAttribute("class", "trend-axis-label");
-          xLbl.textContent = h.label;
+          xLbl.textContent = String(h.label ?? "");
           svg.appendChild(xLbl);
         }
       });
 
       const seriesDefs = [
         { key: "R", cls: "trend-line-r", color: "#38bdf8", legId: "legLatestR" },
-        { key: "D", cls: "trend-line-d", color: "#fbbf24", legId: "legLatestD" },
-        { key: "P", cls: "trend-line-p", color: "#c084fc", legId: "legLatestP" }
+        { key: "D", cls: "trend-line-d", color: "#facc15", legId: "legLatestD" },
+        { key: "P", cls: "trend-line-p", color: "#4ade80", legId: "legLatestP" }
       ];
 
       seriesDefs.forEach(s => {
@@ -1720,9 +2008,7 @@
 
         hours.forEach((h, idx) => {
           const raw = h[s.key];
-          if (raw === null || raw === undefined || Number.isNaN(Number(raw))) {
-            return;
-          }
+          if (raw === null || raw === undefined || Number.isNaN(Number(raw))) return;
           const val = Number(raw);
           latestVal = val;
           const x = xFor(idx).toFixed(1);
@@ -1746,7 +2032,7 @@
           dot.setAttribute("cy", yFor(val).toFixed(1));
           dot.setAttribute("r", "3.2");
           dot.setAttribute("fill", s.color);
-          dot.setAttribute("stroke", "#121212");
+          dot.setAttribute("stroke", "#0b0c0e");
           dot.setAttribute("stroke-width", "1.2");
           svg.appendChild(dot);
         });
@@ -1755,11 +2041,10 @@
         if (legEl) legEl.textContent = latestVal !== null ? `${latestVal.toFixed(2)}%` : "N/A";
       });
 
-      // Hover hit-zones per jam untuk membaca angka persis R, D, P
-      const colW = plotW / 24;
+      const colW = plotW / Math.max(1, hours.length);
       hours.forEach((h, idx) => {
         const hit = document.createElementNS(ns, "rect");
-        hit.setAttribute("x", (xFor(idx) - colW / 2).toFixed(1));
+        hit.setAttribute("x", Math.max(padL, xFor(idx) - colW / 2).toFixed(1));
         hit.setAttribute("y", String(padT));
         hit.setAttribute("width", colW.toFixed(1));
         hit.setAttribute("height", String(plotH));
@@ -1767,20 +2052,17 @@
         hit.style.cursor = "crosshair";
         hit.addEventListener("mouseenter", () => {
           if (!tooltipEl) return;
-          const fmt = v => (v !== null && v !== undefined) ? `${Number(v).toFixed(2)}%` : "N/A";
+          const fmt = v => (v !== null && v !== undefined && !Number.isNaN(Number(v))) ? `${Number(v).toFixed(2)}%` : "N/A";
+          const samplesNum = Number(h.samples ?? 0) || 0;
           tooltipEl.innerHTML =
-            `<strong>${h.label}</strong>` +
-            `<span style="color:#38bdf8;">R: ${fmt(h.R)}</span>` +
-            `<span style="color:#fbbf24;">D: ${fmt(h.D)}</span>` +
-            `<span style="color:#c084fc;">P: ${fmt(h.P)}</span>` +
-            `<span style="color:#a3a3a3;">(${h.samples ?? 0} ping)</span>`;
+            `<strong>${escapeHtml(h.label)}</strong>` +
+            `<span style="color:#7dd3fc;">R: ${fmt(h.R)}</span>` +
+            `<span style="color:#fde68a;">D: ${fmt(h.D)}</span>` +
+            `<span style="color:#86efac;">P: ${fmt(h.P)}</span>` +
+            `<span style="color:#9499a6;">(${samplesNum} ping)</span>`;
           tooltipEl.classList.add("visible");
         });
         svg.appendChild(hit);
-      });
-
-      svg.addEventListener("mouseleave", () => {
-        if (tooltipEl) tooltipEl.classList.remove("visible");
       });
 
       if (metaEl) {
@@ -1789,28 +2071,41 @@
       }
     }
 
+    let lastTrendPayload = null;
+    window.addEventListener("resize", () => {
+      if (lastTrendPayload) renderRdpTrendChart(lastTrendPayload);
+    });
+
     async function refreshHourlyTrend() {
       try {
         const res = await fetch(`/api/availability/hourly?date=${encodeURIComponent(REPORT_DATE_ISO)}`, { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!lastTrendPayload) renderRdpTrendChart(null);
+          return;
+        }
         const data = await res.json();
+        lastTrendPayload = data;
         renderRdpTrendChart(data);
-      } catch { }
+      } catch {
+        if (!lastTrendPayload) renderRdpTrendChart(null);
+      }
     }
 
     refreshHourlyTrend();
     setInterval(refreshHourlyTrend, 15000);
 
     if (typeof signalR !== "undefined") {
-      const hubConn = new signalR.HubConnectionBuilder()
+      const conn = new signalR.HubConnectionBuilder()
         .withUrl("/telemetryHub")
         .withAutomaticReconnect()
         .build();
 
-      hubConn.on("availability_overall", data => {
+      conn.on("availability_overall", data => {
         if (!IS_CUSTOM_DATE && data && data.overall) {
           const ov = data.overall;
-          updateKpiCard("Overall", ov.combined?.availability_pct, ov.combined?.coverage_pct, ov.combined?.target_count);
+          const unitTargets = ov.combined?.active_unit_count ??
+            (ov.combined?.target_count != null ? Math.round(Number(ov.combined.target_count) / 3) : null);
+          updateKpiCard("Overall", ov.combined?.availability_pct, ov.combined?.coverage_pct, unitTargets);
           updateKpiCard("R", ov.R?.availability_pct, ov.R?.coverage_pct, ov.R?.target_count);
           updateKpiCard("D", ov.D?.availability_pct, ov.D?.coverage_pct, ov.D?.target_count);
           updateKpiCard("P", ov.P?.availability_pct, ov.P?.coverage_pct, ov.P?.target_count);
@@ -1819,248 +2114,11 @@
         refreshHourlyTrend();
       });
 
-      hubConn.on("database_data", () => {
+      conn.on("database_data", () => {
         refreshHourlyTrend();
       });
 
-      hubConn.start().catch(() => { });
-    }
-
-    const REPORT_DATE_ISO = "@selectedDateStr";
-    const IS_CUSTOM_DATE = @(hasCustomDate ? "true" : "false");
-    const DONUT_CIRCUMFERENCE = 2 * Math.PI * 44;
-
-    function getToneFromPct(val) {
-      if (val === null || val === undefined || Number.isNaN(Number(val))) return "neutral";
-      const n = Number(val);
-      if (n >= 90) return "ok";
-      if (n >= 75) return "warn";
-      return "crit";
-    }
-
-    function getStateText(tone) {
-      if (tone === "ok") return "OPTIMAL";
-      if (tone === "warn") return "PERHATIAN";
-      if (tone === "crit") return "KRITIS";
-      return "N/A";
-    }
-
-    function updateKpiCard(key, availPct, covPct, targets) {
-      const card = document.querySelector(`.kpi-card[data-kpi-key="${key}"]`);
-      if (!card) return;
-      const hasVal = availPct !== null && availPct !== undefined && !Number.isNaN(Number(availPct));
-      const numVal = hasVal ? Number(availPct) : null;
-      const tone = getToneFromPct(numVal);
-
-      card.classList.remove("tone-card-ok", "tone-card-warn", "tone-card-crit", "tone-card-neutral");
-      card.classList.add(`tone-card-${tone}`);
-
-      const fill = card.querySelector(".donut-fill");
-      if (fill) {
-        fill.classList.remove("stroke-ok", "stroke-warn", "stroke-crit", "stroke-neutral");
-        fill.classList.add(`stroke-${tone}`);
-        const clamped = hasVal ? Math.max(0, Math.min(100, numVal)) : 0;
-        const offset = hasVal ? DONUT_CIRCUMFERENCE * (1 - clamped / 100) : DONUT_CIRCUMFERENCE;
-        fill.setAttribute("stroke-dashoffset", offset.toFixed(2));
-      }
-
-      const valEl = card.querySelector(".donut-val");
-      if (valEl) {
-        valEl.classList.remove("tone-ok", "tone-warn", "tone-crit", "tone-neutral");
-        valEl.classList.add(`tone-${tone}`);
-        valEl.textContent = hasVal ? `${numVal.toFixed(2)}%` : "N/A";
-      }
-
-      const stateEl = card.querySelector(".donut-state");
-      if (stateEl) stateEl.textContent = getStateText(tone);
-
-      const covEl = card.querySelector(".kpi-cov");
-      if (covEl && covPct !== null && covPct !== undefined && !Number.isNaN(Number(covPct))) {
-        covEl.textContent = `${Number(covPct).toFixed(1)}%`;
-      }
-
-      const tgtEl = card.querySelector(".kpi-targets");
-      if (tgtEl && targets !== null && targets !== undefined) {
-        tgtEl.textContent = String(targets);
-      }
-    }
-
-    function renderRdpTrendChart(payload) {
-      const svg = document.getElementById("rdpTrendSvg");
-      const metaEl = document.getElementById("trendMetaText");
-      const tooltipEl = document.getElementById("trendTooltip");
-      if (!svg || !payload || !Array.isArray(payload.hours)) return;
-
-      const hours = payload.hours;
-      const W = 1080, H = 235;
-      const padL = 46, padR = 18, padT = 16, padB = 30;
-      const plotW = W - padL - padR;
-      const plotH = H - padT - padB;
-
-      const xFor = i => padL + (i / 23) * plotW;
-      const yFor = pct => padT + ((100 - Math.max(0, Math.min(100, pct))) / 100) * plotH;
-
-      const ns = "http://www.w3.org/2000/svg";
-      svg.innerHTML = "";
-
-      // Grid horizontal Y: 100% (atas) ke 0% (bawah)
-      [100, 75, 50, 25, 0].forEach(level => {
-        const y = yFor(level);
-        const line = document.createElementNS(ns, "line");
-        line.setAttribute("x1", String(padL));
-        line.setAttribute("x2", String(W - padR));
-        line.setAttribute("y1", y.toFixed(1));
-        line.setAttribute("y2", y.toFixed(1));
-        line.setAttribute("class", level === 0 ? "trend-grid-line zero" : "trend-grid-line");
-        svg.appendChild(line);
-
-        const lbl = document.createElementNS(ns, "text");
-        lbl.setAttribute("x", String(padL - 8));
-        lbl.setAttribute("y", (y + 3.5).toFixed(1));
-        lbl.setAttribute("text-anchor", "end");
-        lbl.setAttribute("class", "trend-axis-label");
-        lbl.textContent = `${level}%`;
-        svg.appendChild(lbl);
-      });
-
-      // Grid vertikal & label X (Jam 00:00 s/d 23:00)
-      hours.forEach((h, idx) => {
-        const x = xFor(idx);
-        if (idx % 2 === 0 || idx === 23) {
-          const vLine = document.createElementNS(ns, "line");
-          vLine.setAttribute("x1", x.toFixed(1));
-          vLine.setAttribute("x2", x.toFixed(1));
-          vLine.setAttribute("y1", String(padT));
-          vLine.setAttribute("y2", String(padT + plotH));
-          vLine.setAttribute("class", "trend-grid-line");
-          svg.appendChild(vLine);
-
-          const xLbl = document.createElementNS(ns, "text");
-          xLbl.setAttribute("x", x.toFixed(1));
-          xLbl.setAttribute("y", String(H - 8));
-          xLbl.setAttribute("text-anchor", idx === 0 ? "start" : (idx === 23 ? "end" : "middle"));
-          xLbl.setAttribute("class", "trend-axis-label");
-          xLbl.textContent = h.label;
-          svg.appendChild(xLbl);
-        }
-      });
-
-      const seriesDefs = [
-        { key: "R", cls: "trend-line-r", color: "#38bdf8", legId: "legLatestR" },
-        { key: "D", cls: "trend-line-d", color: "#fbbf24", legId: "legLatestD" },
-        { key: "P", cls: "trend-line-p", color: "#c084fc", legId: "legLatestP" }
-      ];
-
-      seriesDefs.forEach(s => {
-        let pathD = "";
-        let latestVal = null;
-
-        hours.forEach((h, idx) => {
-          const raw = h[s.key];
-          if (raw === null || raw === undefined || Number.isNaN(Number(raw))) {
-            return;
-          }
-          const val = Number(raw);
-          latestVal = val;
-          const x = xFor(idx).toFixed(1);
-          const y = yFor(val).toFixed(1);
-          pathD += (pathD === "" ? `M ${x} ${y}` : ` L ${x} ${y}`);
-        });
-
-        if (pathD !== "") {
-          const path = document.createElementNS(ns, "path");
-          path.setAttribute("d", pathD);
-          path.setAttribute("class", `trend-line ${s.cls}`);
-          svg.appendChild(path);
-        }
-
-        hours.forEach((h, idx) => {
-          const raw = h[s.key];
-          if (raw === null || raw === undefined || Number.isNaN(Number(raw))) return;
-          const val = Number(raw);
-          const dot = document.createElementNS(ns, "circle");
-          dot.setAttribute("cx", xFor(idx).toFixed(1));
-          dot.setAttribute("cy", yFor(val).toFixed(1));
-          dot.setAttribute("r", "3.2");
-          dot.setAttribute("fill", s.color);
-          dot.setAttribute("stroke", "#121212");
-          dot.setAttribute("stroke-width", "1.2");
-          svg.appendChild(dot);
-        });
-
-        const legEl = document.getElementById(s.legId);
-        if (legEl) legEl.textContent = latestVal !== null ? `${latestVal.toFixed(2)}%` : "N/A";
-      });
-
-      // Hover hit-zones per jam untuk membaca angka persis R, D, P
-      const colW = plotW / 24;
-      hours.forEach((h, idx) => {
-        const hit = document.createElementNS(ns, "rect");
-        hit.setAttribute("x", (xFor(idx) - colW / 2).toFixed(1));
-        hit.setAttribute("y", String(padT));
-        hit.setAttribute("width", colW.toFixed(1));
-        hit.setAttribute("height", String(plotH));
-        hit.setAttribute("fill", "transparent");
-        hit.style.cursor = "crosshair";
-        hit.addEventListener("mouseenter", () => {
-          if (!tooltipEl) return;
-          const fmt = v => (v !== null && v !== undefined) ? `${Number(v).toFixed(2)}%` : "N/A";
-          tooltipEl.innerHTML =
-            `<strong>${h.label}</strong>` +
-            `<span style="color:#38bdf8;">R: ${fmt(h.R)}</span>` +
-            `<span style="color:#fbbf24;">D: ${fmt(h.D)}</span>` +
-            `<span style="color:#c084fc;">P: ${fmt(h.P)}</span>` +
-            `<span style="color:#a3a3a3;">(${h.samples ?? 0} ping)</span>`;
-          tooltipEl.classList.add("visible");
-        });
-        svg.appendChild(hit);
-      });
-
-      svg.addEventListener("mouseleave", () => {
-        if (tooltipEl) tooltipEl.classList.remove("visible");
-      });
-
-      if (metaEl) {
-        const upd = payload.last_update ? `Update ping terakhir ${payload.last_update}` : "Menunggu sampel ping";
-        metaEl.textContent = `Rentang 00:00 - 23:00 | Tanggal ${payload.date || REPORT_DATE_ISO} | ${upd}`;
-      }
-    }
-
-    async function refreshHourlyTrend() {
-      try {
-        const res = await fetch(`/api/availability/hourly?date=${encodeURIComponent(REPORT_DATE_ISO)}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        renderRdpTrendChart(data);
-      } catch { }
-    }
-
-    refreshHourlyTrend();
-    setInterval(refreshHourlyTrend, 15000);
-
-    if (typeof signalR !== "undefined") {
-      const hubConn = new signalR.HubConnectionBuilder()
-        .withUrl("/telemetryHub")
-        .withAutomaticReconnect()
-        .build();
-
-      hubConn.on("availability_overall", data => {
-        if (!IS_CUSTOM_DATE && data && data.overall) {
-          const ov = data.overall;
-          updateKpiCard("Overall", ov.combined?.availability_pct, ov.combined?.coverage_pct, ov.combined?.target_count);
-          updateKpiCard("R", ov.R?.availability_pct, ov.R?.coverage_pct, ov.R?.target_count);
-          updateKpiCard("D", ov.D?.availability_pct, ov.D?.coverage_pct, ov.D?.target_count);
-          updateKpiCard("P", ov.P?.availability_pct, ov.P?.coverage_pct, ov.P?.target_count);
-          updateKpiCard("G", data.gps_overall?.availability_pct, data.gps_overall?.coverage_pct, data.gps_overall?.target_count);
-        }
-        refreshHourlyTrend();
-      });
-
-      hubConn.on("database_data", () => {
-        refreshHourlyTrend();
-      });
-
-      hubConn.start().catch(() => { });
+      conn.start().catch(() => { });
     }
   </script>
 </body>

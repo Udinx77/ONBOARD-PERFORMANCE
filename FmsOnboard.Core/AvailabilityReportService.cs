@@ -41,7 +41,7 @@ public static class AvailabilityReportService
 
         var dateIso = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var machineMap = MachineMapService.LoadMachineMapForReport(cfg);
-        var excludeOids = DatabaseService.GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
+        var excludeOids = DatabaseService.GetExcludedOidsForDate(cfg, reportDate);
 
         bool satMode = GpsMetricService.SatelliteMode(cfg);
         var types = Constants.DeviceTypes
@@ -51,7 +51,8 @@ public static class AvailabilityReportService
             .Where(t => machineMap.Values.Any(m => m.GetIp(t) is not null))
             .ToList();
 
-        double periodSeconds = DatabaseService.CountedSecondsInDay(reportDate, nowUtc, cfg.Timezone, cfg.BreakStart, cfg.BreakEnd);
+        var (breakStart, breakEnd) = DatabaseService.ResolveBreakWindow(cfg);
+        double periodSeconds = DatabaseService.CountedSecondsInDay(reportDate, nowUtc, cfg.Timezone, breakStart, breakEnd);
         var availMap = DatabaseService.GetDailyAvailabilityMap(cfg.DbFile, dateIso);
         var statusMap = DatabaseService.GetLatestStatusMap(cfg.DbFile);
         var latestScan = DatabaseService.GetLatestScan(cfg.DbFile);

@@ -62,7 +62,8 @@ public static class MonthlyReportService
         foreach (var d in days)
         {
             DateTimeOffset? until = d == todayDate ? nowUtc : null;
-            double sec = DatabaseService.CountedSecondsInDay(d, until, cfg.Timezone, cfg.BreakStart, cfg.BreakEnd);
+            var (bStart, bEnd) = DatabaseService.ResolveBreakWindow(cfg);
+            double sec = DatabaseService.CountedSecondsInDay(d, until, cfg.Timezone, bStart, bEnd);
             expectedDay[d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)] = sec;
         }
 
@@ -99,6 +100,12 @@ public static class MonthlyReportService
             throw new InvalidOperationException($"Tidak ada data availability pada bulan {month}.");
 
         var bdDays = DatabaseService.GetBdDays(cfg.DbFile, firstIso, lastIso);
+        if (lastCounted == todayDate)
+        {
+            var todayIso = todayDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            foreach (var oid in DatabaseService.GetExcludedOidsForDate(cfg, todayDate))
+                bdDays.Add((todayIso, oid));
+        }
         var types = Constants.DeviceTypes.Where(t => rows.Any(r => r.Dtype == t)).ToList();
         var overallTypes = Constants.OverallDeviceTypes.Where(t => types.Contains(t)).ToList();
 

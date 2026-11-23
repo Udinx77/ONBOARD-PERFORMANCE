@@ -8,6 +8,7 @@ namespace FmsOnboard.Collector;
 public sealed class CollectorWorker(AppConfig cfg, ILogger<CollectorWorker> logger) : BackgroundService
 {
     private static readonly byte[] PingPayload = new byte[32];
+    private readonly SemaphoreSlim _sqliteWriteGate = new(1, 1);
     private static double NowUnix() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 
     private static async Task<PingStat> PingSingleIpAsync(IPAddress ip, int count, TimeSpan interval, int timeoutMs, CancellationToken ct)
@@ -19,19 +20,24 @@ public sealed class CollectorWorker(AppConfig cfg, ILogger<CollectorWorker> logg
 
         for (int seq = 0; seq < count; seq++)
         {
+            ct.ThrowIfCancellationRequested();
             if (seq > 0 && interval > TimeSpan.Zero)
                 await Task.Delay(interval, ct);
 
             try
             {
                 var sw = Stopwatch.StartNew();
-                var reply = await pinger.SendPingAsync(ip, timeoutMs, PingPayload, options);
+                var reply = await pinger.SendPingAsync(ip, TimeSpan.FromMilliseconds(timeoutMs), PingPayload, options, ct);
                 sw.Stop();
                 if (reply.Status == IPStatus.Success)
                 {
                     received++;
                     rtts.Add(reply.RoundtripTime > 0 ? reply.RoundtripTime : sw.Elapsed.TotalMilliseconds);
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
             }
             catch { }
         }
@@ -77,7 +83,7 @@ public sealed class CollectorWorker(AppConfig cfg, ILogger<CollectorWorker> logg
             var satSw = Stopwatch.StartNew();
             try
             {
-                var (units, counted) = await Task.Run(() =>
+                var (units, counted) = await Task.Run(async () =>
                 {
                     var values = GpsMetricService.FetchGpsValues(cfg);
                     var knownUnits = DatabaseService.LoadCachedMachineMap(cfg);
@@ -105,9 +111,17 @@ public sealed class CollectorWorker(AppConfig cfg, ILogger<CollectorWorker> logg
                         if (st != "unknown") samples.Add((oid, name, st == "ok"));
                     }
 
-                    DatabaseService.UpsertGpsSatelliteStatus(cfg.DbFile, statusRows);
-                    int c = DatabaseService.SaveGpsSamples(cfg, samples, maxGap);
-                    return (statusRows.Count, c);
+                    await _sqliteWriteGate.WaitAsync(ct);
+                    try
+                    {
+                        DatabaseService.UpsertGpsSatelliteStatus(cfg.DbFile, statusRows);
+                        int c = DatabaseService.SaveGpsSamples(cfg, samples, maxGap);
+                        return (statusRows.Count, c);
+                    }
+                    finally
+                    {
+                        _sqliteWriteGate.Release();
+                    }
                 }, ct);
 
                 logger.LogInformation("[GPS-SAT] Tersimpan {Units} unit (interval dihitung: {Counted}) dalam {Dur:F2}s.", units, counted, satSw.Elapsed.TotalSeconds);
@@ -133,79 +147,102 @@ public sealed class CollectorWorker(AppConfig cfg, ILogger<CollectorWorker> logg
 
         var lastCleanup = DateTime.UtcNow.AddDays(-1);
 
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            var cycleSw = Stopwatch.StartNew();
-            double startedAt = NowUnix();
-            watcher.Poll();
-
-            var targets = watcher.Targets
-                .Where(t => !(satActive && t.DeviceType == "G"))
-                .ToList();
-
-            if (cfg.CanaryIps.Count > 0)
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var canaryRes = await PingAllIpsAsync(cfg.CanaryIps, stoppingToken);
-                if (canaryRes.Count > 0 && canaryRes.Values.All(s => s.PacketsReceived == 0))
+                var cycleSw = Stopwatch.StartNew();
+                double startedAt = NowUnix();
+                watcher.Poll();
+
+                var targets = watcher.Targets
+                    .Where(t => !(satActive && t.DeviceType == "G"))
+                    .ToList();
+
+                if (cfg.CanaryIps.Count > 0)
                 {
-                    double fin = NowUnix();
-                    logger.LogWarning("[CANARY] Semua canary IP 100% packet loss; siklus scan dibatalkan.");
-                    try { DatabaseService.RecordFailedScan(cfg.DbFile, startedAt, fin, targets.Count, "CANARY: Semua canary IP 100% packet loss"); } catch { }
-                    var wait = TimeSpan.FromSeconds(cfg.ScanIntervalSeconds) - cycleSw.Elapsed;
-                    if (wait > TimeSpan.Zero) await Task.Delay(wait, stoppingToken);
-                    continue;
+                    var canaryRes = await PingAllIpsAsync(cfg.CanaryIps, stoppingToken);
+                    if (canaryRes.Count > 0 && canaryRes.Values.All(s => s.PacketsReceived == 0))
+                    {
+                        double fin = NowUnix();
+                        logger.LogWarning("[CANARY] Semua canary IP 100% packet loss; siklus scan dibatalkan.");
+                        await _sqliteWriteGate.WaitAsync(stoppingToken);
+                        try { DatabaseService.RecordFailedScan(cfg.DbFile, startedAt, fin, targets.Count, "CANARY: Semua canary IP 100% packet loss"); }
+                        catch { }
+                        finally { _sqliteWriteGate.Release(); }
+
+                        var wait = TimeSpan.FromSeconds(cfg.ScanIntervalSeconds) - cycleSw.Elapsed;
+                        if (wait > TimeSpan.Zero) await Task.Delay(wait, stoppingToken);
+                        continue;
+                    }
                 }
-            }
 
-            var uniqueIps = targets
-                .Select(t => IPAddress.TryParse(t.IpAddress, out var ip) ? ip : null)
-                .Where(ip => ip is not null)
-                .Cast<IPAddress>()
-                .Distinct()
-                .ToList();
+                var uniqueIps = targets
+                    .Select(t => IPAddress.TryParse(t.IpAddress, out var ip) ? ip : null)
+                    .Where(ip => ip is not null)
+                    .Cast<IPAddress>()
+                    .Distinct()
+                    .ToList();
 
-            var pingMap = await PingAllIpsAsync(uniqueIps, stoppingToken);
-            double finishedAt = NowUnix();
-            string[] skipTypes = satActive ? ["G"] : [];
+                var pingMap = await PingAllIpsAsync(uniqueIps, stoppingToken);
+                double finishedAt = NowUnix();
+                string[] skipTypes = satActive ? ["G"] : [];
 
-            try
-            {
-                long scanId = DatabaseService.SaveScanResults(cfg, startedAt, finishedAt, targets, pingMap, skipTypes);
-                logger.LogInformation("[SCAN #{Id}] Selesai {Count} target dalam {Dur:F2}s.", scanId, targets.Count, finishedAt - startedAt);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError("[SCAN] Gagal menyimpan ke SQLite: {Msg}", ex.Message);
-                try { DatabaseService.RecordFailedScan(cfg.DbFile, startedAt, finishedAt, targets.Count, ex.Message); } catch { }
-            }
-
-            if (DateTime.UtcNow - lastCleanup >= TimeSpan.FromHours(24))
-            {
-                lastCleanup = DateTime.UtcNow;
+                await _sqliteWriteGate.WaitAsync(stoppingToken);
                 try
                 {
-                    var (h, s) = DatabaseService.CleanupOldHistory(cfg.DbFile, cfg.PingHistoryRetentionDays);
-                    if (h > 0 || s > 0) logger.LogInformation("[CLEANUP] Menghapus {H} ping_history & {S} scan_runs lama.", h, s);
+                    long scanId = DatabaseService.SaveScanResults(cfg, startedAt, finishedAt, targets, pingMap, skipTypes);
+                    logger.LogInformation("[SCAN #{Id}] Selesai {Count} target dalam {Dur:F2}s.", scanId, targets.Count, finishedAt - startedAt);
                 }
-                catch { }
-
-                if (cfg.AvailabilityPurge)
+                catch (Exception ex)
                 {
+                    logger.LogError("[SCAN] Gagal menyimpan ke SQLite: {Msg}", ex.Message);
+                    try { DatabaseService.RecordFailedScan(cfg.DbFile, startedAt, finishedAt, targets.Count, ex.Message); } catch { }
+                }
+                finally
+                {
+                    _sqliteWriteGate.Release();
+                }
+
+                if (DateTime.UtcNow - lastCleanup >= TimeSpan.FromHours(24))
+                {
+                    lastCleanup = DateTime.UtcNow;
+                    await _sqliteWriteGate.WaitAsync(stoppingToken);
                     try
                     {
-                        var purged = DatabaseService.PurgeExportedMonths(cfg, cfg.AvailabilityKeepMonths);
-                        if (purged.Count > 0) logger.LogInformation("[PURGE] Retensi bulanan membersihkan {Count} bulan.", purged.Count);
+                        var (h, s) = DatabaseService.CleanupOldHistory(cfg.DbFile, cfg.PingHistoryRetentionDays);
+                        if (h > 0 || s > 0) logger.LogInformation("[CLEANUP] Menghapus {H} ping_history & {S} scan_runs lama.", h, s);
                     }
-                    catch { }
+                    catch (Exception ex) { logger.LogWarning("[CLEANUP] Gagal membersihkan history lama: {Msg}", ex.Message); }
+                    finally { _sqliteWriteGate.Release(); }
+
+                    if (cfg.AvailabilityPurge)
+                    {
+                        await _sqliteWriteGate.WaitAsync(stoppingToken);
+                        try
+                        {
+                            var purged = DatabaseService.PurgeExportedMonths(cfg, cfg.AvailabilityKeepMonths);
+                            if (purged.Count > 0) logger.LogInformation("[PURGE] Retensi bulanan membersihkan {Count} bulan.", purged.Count);
+                        }
+                        catch (Exception ex) { logger.LogWarning("[PURGE] Gagal menjalankan retensi bulanan: {Msg}", ex.Message); }
+                        finally { _sqliteWriteGate.Release(); }
+                    }
                 }
+
+                var targetInterval = TimeSpan.FromSeconds(Math.Max(5, cfg.ScanIntervalSeconds));
+                var sleepFor = targetInterval - cycleSw.Elapsed;
+                if (sleepFor > TimeSpan.Zero)
+                    await Task.Delay(sleepFor, stoppingToken);
             }
-
-            var targetInterval = TimeSpan.FromSeconds(Math.Max(5, cfg.ScanIntervalSeconds));
-            var sleepFor = targetInterval - cycleSw.Elapsed;
-            if (sleepFor > TimeSpan.Zero)
-                await Task.Delay(sleepFor, stoppingToken);
         }
-
-        if (satTask is not null) await satTask;
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        finally
+        {
+            if (satTask is not null)
+            {
+                try { await satTask; }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+            }
+        }
     }
 }

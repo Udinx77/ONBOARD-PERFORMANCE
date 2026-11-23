@@ -35,6 +35,8 @@ public static class GpsMetricService
             .Replace("__START_WITA__", startLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
             .Replace("__END_WITA__", nowLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
 
+        if (!sql.Contains("READ UNCOMMITTED", StringComparison.OrdinalIgnoreCase))
+            sql = "SET NOCOUNT ON;\nSET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\n" + sql;
         using var conn = new OdbcConnection(cfg.SqlConnectionString);
         conn.Open();
         using var cmd = new OdbcCommand(sql, conn);

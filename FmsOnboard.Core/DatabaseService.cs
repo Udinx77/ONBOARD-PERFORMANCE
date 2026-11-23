@@ -38,6 +38,23 @@ public static class DatabaseService
         return false;
     }
 
+    public static (TimeOnly Start, TimeOnly End) ResolveBreakWindow(AppConfig cfg) =>
+        cfg.BreakEnd > cfg.BreakStart
+            ? (cfg.BreakStart, cfg.BreakEnd)
+            : (new TimeOnly(12, 0), new TimeOnly(13, 0));
+
+    public static HashSet<long> GetExcludedOidsForDate(AppConfig cfg, DateOnly reportDate)
+    {
+        string dateIso = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone));
+        if (reportDate == todayLocal && !string.IsNullOrWhiteSpace(cfg.SqlConnectionString))
+        {
+            EnsureExcludedOidsFresh(cfg, forceRefresh: true);
+            return [.. _excludedAvailabilityOids];
+        }
+        return GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
+    }
+
     public static bool IsUnitNormalForAvailability(bool isActive, long? delayCat, long? delayCls, string? delayName)
     {
         if (!isActive) return false;
@@ -87,7 +104,7 @@ public static class DatabaseService
             {
                 if (rdr.IsDBNull(0) || !long.TryParse(rdr.GetValue(0)?.ToString()?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out long oid))
                     continue;
-                bool isActive = !rdr.IsDBNull(1) && rdr.GetValue(1)?.ToString()?.Trim() == "1";
+                var actStr = rdr.IsDBNull(1) ? "" : (rdr.GetValue(1)?.ToString()?.Trim() ?? ""); bool isActive = actStr == "1" || string.Equals(actStr, "true", StringComparison.OrdinalIgnoreCase);
                 string dName = rdr.IsDBNull(2) ? "" : (rdr.GetValue(2)?.ToString()?.Trim() ?? "");
                 long? dCat = !rdr.IsDBNull(3) && long.TryParse(rdr.GetValue(3)?.ToString()?.Trim(), out long dc) ? dc : null;
                 long? dCls = !rdr.IsDBNull(4) && long.TryParse(rdr.GetValue(4)?.ToString()?.Trim(), out long dco) ? dco : null;
@@ -99,12 +116,18 @@ public static class DatabaseService
             }
             _excludedAvailabilityOids = excluded;
             Interlocked.Exchange(ref _lastExcludedRefreshSec, nowSec);
+            Interlocked.Exchange(ref _lastExcludedRefreshSec, nowSec);
 
-            if (excluded.Count > 0)
+            var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            try
             {
-                var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                try { RecordBdDay(cfg.DbFile, todayLocal, excluded); } catch { }
+                using var cleanConn = ConnectDb(cfg.DbFile);
+                using var cleanCmd = cleanConn.CreateCommand();
+                cleanCmd.CommandText = "DELETE FROM bd_daily WHERE local_date = $d;";
+                cleanCmd.Parameters.AddWithValue("$d", todayLocal);
+                cleanCmd.ExecuteNonQuery();
             }
+            catch { }
         }
         catch { }
     }
@@ -1119,7 +1142,8 @@ public static class DatabaseService
         string dateIso = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         double startTs = LocalTs(cfg.Timezone, reportDate, TimeOnly.MinValue);
         double endTs = LocalTs(cfg.Timezone, reportDate.AddDays(1), TimeOnly.MinValue);
-        var excludedOids = GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
+        var (breakStart, breakEnd) = ResolveBreakWindow(cfg);
+        var excludedOids = GetExcludedOidsForDate(cfg, reportDate);
 
         var buckets = new Dictionary<(int Hour, string Dtype), (long OkCount, long TotalCount)>();
         double latestCheckedAt = 0.0;
@@ -1146,6 +1170,8 @@ public static class DatabaseService
 
                 if (chk > latestCheckedAt) latestCheckedAt = chk;
                 if (excludedOids.Contains(oid)) continue;
+                var localTimeCheck = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTimeOffset.FromUnixTimeSeconds((long)Math.Floor(chk)).UtcDateTime, cfg.Timezone));
+                if (localTimeCheck >= breakStart && localTimeCheck < breakEnd) continue;
 
                 var utcDt = DateTimeOffset.FromUnixTimeSeconds((long)Math.Floor(chk)).UtcDateTime;
                 var localDt = TimeZoneInfo.ConvertTimeFromUtc(utcDt, cfg.Timezone);
