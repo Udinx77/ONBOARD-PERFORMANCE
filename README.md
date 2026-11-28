@@ -1,6 +1,6 @@
 # FMS Onboard Monitoring (FMSONB)
 
-Sistem pemantauan telemetri unit hauler dan loader secara real-time berbasis **C# (.NET 8)**, **ASP.NET Core Razor Pages**, dan **SignalR**. Aplikasi ini mengintegrasikan status operasional dan satelit GPS dari database replikasi **MineStar** (`msmodel_rep` & `mshist_rep`) dengan hasil pemantauan konektivitas jaringan (*ping*) perangkat onboard pada unit Hauler dan Loader.
+Sistem pemantauan telemetri peragnkat onboard unit hauler dan loader di tambang batu bara secara real-time berbasis **C# (.NET 8)**, **ASP.NET Core Razor Pages**, dan **SignalR**. Aplikasi ini mengintegrasikan status operasional dan satelit GPS dari database replikasi **MineStar** (`msmodel_rep` & `mshist_rep`) dengan hasil pemantauan konektivitas jaringan (*ping*) perangkat onboard pada unit Hauler dan Loader.
 
 ---
 
