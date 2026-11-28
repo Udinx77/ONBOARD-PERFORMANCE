@@ -1,35 +1,136 @@
-# FMS Onboard Telemetry (.NET 8 + SignalR)
+# FMS Onboard Monitoring (FMSONB)
+
+Sistem pemantauan telemetri armada tambang secara real-time berbasis **C# (.NET 8)**, **ASP.NET Core Razor Pages**, dan **SignalR**. Aplikasi ini mengintegrasikan status operasional dan satelit GPS dari database replikasi **MineStar** (`msmodel_rep` & `mshist_rep`) dengan hasil pemantauan konektivitas jaringan (*ping*) perangkat onboard pada unit Hauler dan Loader.
+
+---
+
+## Arsitektur Sistem
+
+Solusi `FMSONB` dibangun dengan pemisahan layanan antara proses pengumpulan data (*collector*) dan antarmuka web (*dashboard*) melalui database **SQLite** bersama serta siaran **SignalR**:
+
+```text
++-----------------------+       +------------------------+
+|  SQL Server MineStar  |       |  Perangkat Onboard     |
+| (msmodel_rep/mshist)  |       |  (Radio, Display, PLE) |
++-----------+-----------+       +-----------+------------+
+            |                               |
+            v                               v
++--------------------------------------------------------+
+|               FmsOnboard.Collector (.NET 8)            |
+|  - Asynchronous ICMP Ping Scanner                      |
+|  - Sinkronisasi Status Unit, Delay, BD & GPS Satelit   |
++---------------------------+----------------------------+
+                            |
+                            v
+                 +--------------------+
+                 |   SQLite Storage   |
+                 |  (monitoring.db)   |
+                 +----------+---------+
+                            |
+                            v
++--------------------------------------------------------+
+|                  FmsOnboard.Web (.NET 8)               |
+|  - SignalR Hub (/telemetryHub)                         |
+|  - Live Telemetry Dark Dashboard & REST API            |
++--------------------------------------------------------+
+```
+
+---
+
+## Struktur Proyek
+
+```text
+FMSONB/
+├── FmsOnboard.sln                  # Solution utama .NET 8
+├── FmsOnboard.Core/                # Model domain, AppConfig, dan akses data SQL/SQLite
+├── FmsOnboard.Collector/           # Worker service pemindai ping ICMP & sinkronisasi SQL
+└── FmsOnboard.Web/                 # Aplikasi web ASP.NET Core & SignalR Hub
+    ├── Pages/
+    │   └── Index.cshtml            # Dashboard Live Telemetry (Dark Mode)
+    ├── wwwroot/
+    │   └── js/signalr.min.js       # Client library SignalR lokal
+    └── appsettings.json            # Konfigurasi koneksi & parameter ambang batas
+```
+
+---
+
+## Cakupan Armada & Indikator Telemetri
+
+Dashboard memantau unit aktif yang terdaftar memiliki IP perangkat onboard berdasarkan kode awalan (*prefix*) unit:
+
+- **Loader**: `CB`, `HB`, `KB`
+- **Hauler (HD)**: `CT`, `KT`
+
+Setiap kartu unit menampilkan 6 indikator lingkaran (*circular status lamps*) secara real-time:
+
+| Kode | Parameter | Sumber Data | Keterangan |
+| :--- | :--- | :--- | :--- |
+| **OP** | Operasional | MineStar | Status mesin aktif (`RUN`), mati (`OFF`), delay (`DLY`), atau breakdown (`BD`) |
+| **HS** | Health / Delay | MineStar | Kondisi operasi normal atau nama kode delay aktif (`DelayClassName`) |
+| **R** | Radio | Ping Collector | Status konektivitas jaringan dan *packet loss* perangkat Radio onboard |
+| **D** | Display | Ping Collector | Status konektivitas jaringan dan *packet loss* perangkat Display onboard |
+| **P** | PLE | Ping Collector | Status konektivitas jaringan dan *packet loss* perangkat PLE onboard |
+| **G** | GPS Satelit | MineStar | Jumlah satelit GPS terhadap ambang `GpsRedBelow` dan `GpsYellowMax` |
+
+### Klasifikasi Prioritas Unit
+
+1. **Need Check**: Minimal satu perangkat onboard (`R`, `D`, atau `P`) mengalami *Request Time Out* (`Red`), disertai penghitung durasi RTO otomatis.
+2. **Monitoring**: Terdapat degradasi jaringan (`Yellow` atau `Orange`) tanpa status `Red`.
+3. **Breakdown**: Unit berada dalam status breakdown (`is_bd`) pada sistem MineStar.
+4. **Normal**: Seluruh perangkat jaringan dan status operasional unit berjalan normal.
+
+---
+
+## Fitur Utama
+
+- **Real-Time Live Telemetry**: Pembaruan status unit, ringkasan armada, dan peringatan status collector secara instan melalui WebSocket/SignalR (`/telemetryHub`).
+- **Pelacakan Durasi RTO Persisten**: Menghitung durasi waktu putus koneksi (`RTO`) sejak pertama kali terdeteksi gagal ping.
+- **Pengelompokan Segmen IP RTO**: Mengelompokkan seluruh IP perangkat yang mengalami RTO berdasarkan subnet VLAN (`/24`) beserta fitur salin cepat format tabel (TSV) untuk analisis di Excel.
+- **Panel Detail Unit (Drawer)**: Menampilkan rincian alamat IP, status ping, persentase *availability*, *packet loss*, serta metrik **Cycle** dan **Payload (`>= 67t`)** khusus unit Hauler.
+- **Laporan Availability Historis (`/report/sqlite`)**: Menghitung availability perangkat dengan mengecualikan jam istirahat operasional (`12:00-13:00`) serta unit berstatus delay, breakdown (`BD`), atau `IDWP`.
+
+---
 
 ## Prasyarat Sistem
-- .NET 8 SDK / Runtime (`dotnet --version`).
-- ODBC Driver 17 for SQL Server terinstal di host OS (`unixODBC` + `msodbcsql17` di Linux).
-- File `signalr.min.js` v8 diletakkan di `FmsOnboard.Web/wwwroot/js/signalr.min.js` (unduh via `npm i @microsoft/signalr` dari `node_modules/@microsoft/signalr/dist/browser/signalr.min.js`).
-- Salin `.env.example` menjadi `.env`, serta tempatkan `query_machine_ips.sql` dan `query_gps.sql` ke working directory saat menjalankan binary.
 
-## Build Release
-```bash
-dotnet publish FmsOnboard.Collector -c Release -o ./publish/collector
-dotnet publish FmsOnboard.Web -c Release -o ./publish/web
-dotnet publish FmsOnboard.Backup -c Release -o ./publish/backup
+- **.NET 8.0 SDK** (untuk kompilasi) dan **ASP.NET Core Runtime 8.0 / Hosting Bundle** (untuk server deploy).
+- **ODBC Driver for SQL Server** yang terpasang pada mesin host untuk akses read-only ke database replikasi MineStar (`msmodel_rep` dan `mshist_rep`).
+- Konektivitas jaringan dari server collector menuju segmen VLAN perangkat onboard dan server SQL MineStar.
+
+---
+
+## Konfigurasi
+
+Sesuaikan konfigurasi pada `appsettings.json` atau variabel lingkungan (`.env`) sebelum menjalankan aplikasi:
+
+| Parameter | Deskripsi |
+| :--- | :--- |
+| `ConnectionStrings:MineStar` | String koneksi read-only ke SQL Server (`msmodel_rep` / `mshist_rep`) |
+| `SqlitePath` | Path absolut file database SQLite bersama (misal `C:\FmsOnboard\data\monitoring.db`) |
+| `GpsRedBelow` | Batas maksimum jumlah satelit GPS yang dikategorikan kritis (merah) |
+| `GpsYellowMax` | Batas maksimum jumlah satelit GPS yang dikategorikan peringatan (kuning) |
+| `SqlRefreshSeconds` | Interval siklus pembacaan data telemetri dari SQL Server (dalam detik) |
+
+---
+
+## Build & Deployment
+
+Jalankan perintah berikut dari root direktori solusi (`FMSONB`):
+
+### 1. Restore & Build (Development)
+```powershell
+dotnet restore FmsOnboard.sln
+dotnet build FmsOnboard.sln -c Release
 ```
 
-## Menjalankan Layanan
-### Collector ICMP + GPS
-- Linux:
-  ```bash
-  sudo setcap cap_net_raw+ep ./publish/collector/FmsOnboard.Collector
-  ./publish/collector/FmsOnboard.Collector
-  ```
-- Windows (Administrator):
-  - run dashboard: dotnet FmsOnboard.Web\bin\Release\net8.0\FmsOnboard.Web.dll --contentroot C:\NET8ONB\FmsOnboard.Web
-  - run collector: dotnet FmsOnboard.Collector\bin\Release\net8.0\FmsOnboard.Collector.dll
+### 2. Publish ke Direktori Produksi
+```powershell
+# Publish aplikasi Web Dashboard
+dotnet publish FmsOnboard.Web/FmsOnboard.Web.csproj -c Release -o C:\FmsOnboard\web
 
-### Web Dashboard & SignalR
-```bash
-./publish/web/FmsOnboard.Web
+# Publish service Collector
+dotnet publish FmsOnboard.Collector/FmsOnboard.Collector.csproj -c Release -o C:\FmsOnboard\collector
 ```
 
-### Backup SQLite (Cron / Task Scheduler)
-```bash
-./publish/backup/FmsOnboard.Backup
-```
+### 3. Menjalankan Aplikasi
+Pastikan `FmsOnboard.Collector` berjalan terlebih dahulu untuk mengisi data ping ke SQLite, kemudian jalankan `FmsOnboard.Web` (melalui Windows Service, IIS, atau skrip `.bat` launcher). Akses dashboard melalui browser pada alamat `http://<server-ip>:5001`.
