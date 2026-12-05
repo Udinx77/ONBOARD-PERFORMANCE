@@ -71,8 +71,8 @@ public sealed class AppConfig
     public double PingIntervalSeconds { get; init; } = 0.2;
     public double PingTimeoutSeconds { get; init; } = 1.0;
     public int ConcurrentTasks { get; init; } = 75;
-    public double FailureLossThresholdPercent { get; init; } = 40.0;
-    public int RedAfterMinutes { get; init; } = 15;
+    public double FailureLossThresholdPercent { get; init; } = 99.0;
+    public int RedAfterMinutes { get; init; } = 5;
     public int MaxObservationGapSeconds { get; init; } = 180;
     public int PingHistoryRetentionDays { get; init; } = 30;
     public List<IPAddress> CanaryIps { get; init; } = [];
@@ -232,8 +232,8 @@ public sealed class AppConfig
             PingIntervalSeconds = EnvDouble("PING_INTERVAL_SECONDS", 0.2),
             PingTimeoutSeconds = EnvDouble("PING_TIMEOUT_SECONDS", 1.0),
             ConcurrentTasks = EnvInt("CONCURRENT_TASKS", 75),
-            FailureLossThresholdPercent = EnvDouble("FAILURE_LOSS_THRESHOLD_PERCENT", 40.0),
-            RedAfterMinutes = EnvInt("RED_AFTER_MINUTES", 15),
+            FailureLossThresholdPercent = EnvDouble("FAILURE_LOSS_THRESHOLD_PERCENT", 99.0),
+            RedAfterMinutes = EnvInt("RED_AFTER_MINUTES", 5),
             MaxObservationGapSeconds = EnvInt("MAX_OBSERVATION_GAP_SECONDS", 180),
             PingHistoryRetentionDays = EnvInt("PING_HISTORY_RETENTION_DAYS", 30),
             CanaryIps = canaryIps,
