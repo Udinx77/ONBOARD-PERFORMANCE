@@ -509,7 +509,7 @@ public static class AvailabilityReportService
         cell.Style.NumberFormat.Format = fmt;
     }
 
-    public static byte[] BuildPdfBytes(Dictionary<string, object?> report)
+    public static byte[] BuildPdfBytes(Dictionary<string, object?> report, int redAfterMinutes)
     {
         QuestPDF.Settings.License = LicenseType.Community;
 
@@ -614,7 +614,7 @@ public static class AvailabilityReportService
                                 table.Cell().Padding(1.5f).Text(name);
                                 table.Cell().Padding(1.5f).Text(dtype);
                                 table.Cell().Padding(1.5f).Text(dev["ip_address"]?.ToString() ?? "-");
-                                table.Cell().Padding(1.5f).Text(dev["status"]?.ToString() ?? "N/A");
+                                table.Cell().Padding(1.5f).Text(DeviceStatusDisplay.Label(dev["status"]?.ToString(), redAfterMinutes));
                                 table.Cell().Padding(1.5f).Text(loss);
                                 table.Cell().Padding(1.5f).Text(av);
                                 table.Cell().Padding(1.5f).Text($"{Convert.ToDouble(dev["uptime_seconds"]) / 3600.0:F2}");

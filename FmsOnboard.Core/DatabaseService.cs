@@ -1086,6 +1086,7 @@ public static class DatabaseService
                         ["is_available"] = dev.IsAvailable,
                         ["loss_pct"] = dev.PacketLossPct,
                         ["avg_rtt_ms"] = dev.AvgRttMs,
+                        ["rto_seconds"] = DeviceStatusDisplay.RtoSeconds(dev.Status, dev.FailSince, dev.LastCheckedAt),
                         ["availability_pct"] = av?.AvailabilityPct
                     };
                 }

@@ -163,7 +163,7 @@ app.MapGet("/export/availability.pdf", async (AppConfig c, string? date, ILogger
         var bytes = await Task.Run(() =>
         {
             var rep = AvailabilityReportService.BuildReport(c, reportDate);
-            return AvailabilityReportService.BuildPdfBytes(rep);
+            return AvailabilityReportService.BuildPdfBytes(rep, c.RedAfterMinutes);
         }, ct);
         return Results.File(bytes, "application/pdf", $"network_availability_{dateStr}.pdf");
     }

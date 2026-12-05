@@ -1759,7 +1759,7 @@ FROM UnitCycleSummary;";
                         <td class="unit-cell">@u.MachineName@if (u.Excluded) { <span class="bd-pill">BD</span> }</td>
                         <td>@TypeName(code)</td>
                         <td style="font-family:var(--font-mono);">@d.IpAddress</td>
-                        <td><span class="status-badge @badgeCls">@d.Status</span></td>
+                        <td><span class="status-badge @badgeCls">@DeviceStatusDisplay.Label(d.Status, Cfg.RedAfterMinutes)</span></td>
                         <td class="num">@(d.PacketLossPct.HasValue ? $"{d.PacketLossPct.Value.ToString("F1", CultureInfo.InvariantCulture)}%" : "N/A")</td>
                         <td class="num">@($"{(d.UptimeSeconds / 3600.0).ToString("F2", CultureInfo.InvariantCulture)}")</td>
                         <td class="num">@($"{(d.DowntimeSeconds / 3600.0).ToString("F2", CultureInfo.InvariantCulture)}")</td>
