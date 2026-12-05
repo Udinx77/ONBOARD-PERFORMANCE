@@ -8,6 +8,8 @@ public static class DatabaseService
 {
     private static volatile HashSet<long> _excludedAvailabilityOids = [];
     private static long _lastExcludedRefreshSec;
+    private static long _lastExclusionSuccessSec;
+    private const long ExclusionMaxAgeSec = 300;
 
     private static readonly string[] ExcludedDelayKeywords =
     [
@@ -55,11 +57,36 @@ public static class DatabaseService
         return GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
     }
 
+    // Kategori 165096025/165096022 dan kelas delay 165097066/165097069 adalah breakdown di MineStar.
+    public static bool IsBreakdown(long? delayCat, long? delayCls, string? delayName) =>
+        delayCat is 165096025 or 165096022 ||
+        delayCls is 165097066 or 165097069 ||
+        delayName?.Contains("IDWP", StringComparison.OrdinalIgnoreCase) == true ||
+        delayName?.Contains("breakdown", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static void ApplyExclusions(AppConfig cfg, IEnumerable<DelayRow> rows, long? nowSec = null)
+    {
+        var excluded = new HashSet<long>();
+        var breakdown = new HashSet<long>();
+        foreach (var r in rows)
+        {
+            if (!IsUnitNormalForAvailability(r.IsActive, r.DelayCategory, r.DelayClass, r.DelayName))
+                excluded.Add(r.Oid);
+            if (IsBreakdown(r.DelayCategory, r.DelayClass, r.DelayName))
+                breakdown.Add(r.Oid);
+        }
+        _excludedAvailabilityOids = excluded;
+        Interlocked.Exchange(ref _lastExclusionSuccessSec, nowSec ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+        var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        try { RecordBdDay(cfg.DbFile, todayLocal, breakdown); }
+        catch (Exception ex) { Console.Error.WriteLine($"[BD] Gagal mencatat hari breakdown: {ex.Message}"); }
+    }
+
     public static bool IsUnitNormalForAvailability(bool isActive, long? delayCat, long? delayCls, string? delayName)
     {
         if (!isActive) return false;
-        bool isBd = delayCat is 165096025 or 165096022 || delayCls is 165097066 or 165097069;
-        if (isBd) return false;
+        if (IsBreakdown(delayCat, delayCls, delayName)) return false;
         if (HasExcludedDelayTrigger(delayName)) return false;
         bool hasAnyActiveDelay = !string.IsNullOrWhiteSpace(delayName) || delayCat.HasValue || delayCls.HasValue;
         return !hasAnyActiveDelay;
@@ -68,6 +95,12 @@ public static class DatabaseService
     private static void EnsureExcludedOidsFresh(AppConfig cfg, bool forceRefresh = false)
     {
         long nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        // Daftar basi dibuang supaya unit tidak terus dikecualikan saat SQL Server lama tidak terjangkau.
+        if (_excludedAvailabilityOids.Count > 0 && nowSec - Interlocked.Read(ref _lastExclusionSuccessSec) > ExclusionMaxAgeSec)
+        {
+            _excludedAvailabilityOids = [];
+            Console.Error.WriteLine("[SQL] Daftar pengecualian unit lebih tua dari 5 menit dan dikosongkan.");
+        }
         long prev = Interlocked.Read(ref _lastExcludedRefreshSec);
         if (!forceRefresh && (nowSec - prev < 15 || Interlocked.CompareExchange(ref _lastExcludedRefreshSec, nowSec, prev) != prev))
             return;
@@ -99,7 +132,7 @@ public static class DatabaseService
             using var cmd = new OdbcCommand(sql, odbcConn);
             cmd.CommandTimeout = 60;
             using var rdr = cmd.ExecuteReader();
-            var excluded = new HashSet<long>();
+            var rows = new List<DelayRow>();
             while (rdr.Read())
             {
                 if (rdr.IsDBNull(0) || !long.TryParse(rdr.GetValue(0)?.ToString()?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out long oid))
@@ -111,26 +144,14 @@ public static class DatabaseService
                 string dCatName = rdr.IsDBNull(5) ? "" : (rdr.GetValue(5)?.ToString()?.Trim() ?? "");
                 string combinedDelay = string.IsNullOrWhiteSpace(dCatName) ? dName : $"{dName} {dCatName}".Trim();
 
-                if (!IsUnitNormalForAvailability(isActive, dCat, dCls, combinedDelay))
-                    excluded.Add(oid);
+                rows.Add(new DelayRow(oid, isActive, dCat, dCls, combinedDelay));
             }
-            _excludedAvailabilityOids = excluded;
+            ApplyExclusions(cfg, rows);
             Interlocked.Exchange(ref _lastExcludedRefreshSec, nowSec);
-            Interlocked.Exchange(ref _lastExcludedRefreshSec, nowSec);
-
-            var todayLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            try
-            {
-                using var cleanConn = ConnectDb(cfg.DbFile);
-                using var cleanCmd = cleanConn.CreateCommand();
-                cleanCmd.CommandText = "DELETE FROM bd_daily WHERE local_date = $d;";
-                cleanCmd.Parameters.AddWithValue("$d", todayLocal);
-                cleanCmd.ExecuteNonQuery();
-            }
-            catch { }
         }
-        catch { }
+        catch (Exception ex) { Console.Error.WriteLine($"[SQL] Gagal memuat daftar pengecualian unit: {ex.Message}"); }
     }
+
     public static SqliteConnection ConnectDb(string dbPath)
     {
         var conn = new SqliteConnection($"Data Source={dbPath};Default Timeout=30;");
@@ -259,6 +280,21 @@ public static class DatabaseService
             CREATE UNIQUE INDEX IF NOT EXISTS idx_one_open_downtime_per_device ON downtime_history(machine_oid, device_type, ip_address) WHERE ended_at IS NULL;
             """;
         cmd.ExecuteNonQuery();
+        AddColumnIfMissing(conn, "ping_history", "excluded", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(conn, "availability_daily", "excluded_seconds", "REAL NOT NULL DEFAULT 0");
+    }
+
+    private static void AddColumnIfMissing(SqliteConnection conn, string table, string column, string definition)
+    {
+        using var check = conn.CreateCommand();
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'";
+        if (Convert.ToInt64(check.ExecuteScalar(), CultureInfo.InvariantCulture) > 0) return;
+
+        using var alter = conn.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
+        try { alter.ExecuteNonQuery(); }
+        // Collector dan web bisa start bersamaan; yang kalah cepat mendapat error ini.
+        catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
     }
 
     public static double LocalTs(TimeZoneInfo tz, DateOnly d, TimeOnly t)
@@ -296,6 +332,7 @@ public static class DatabaseService
         string deviceType,
         string ipAddress,
         bool wasAvailable,
+        bool excludedUnit,
         TimeZoneInfo tz,
         TimeOnly breakStart,
         TimeOnly breakEnd)
@@ -312,8 +349,9 @@ public static class DatabaseService
 
             if (seconds > 0.0)
             {
-                double uptime = wasAvailable ? seconds : 0.0;
-                double downtime = wasAvailable ? 0.0 : seconds;
+                double observed = excludedUnit ? 0.0 : seconds;
+                double uptime = wasAvailable ? observed : 0.0;
+                double downtime = observed - uptime;
                 string localDate = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
                 using var cmd = conn.CreateCommand();
@@ -321,14 +359,15 @@ public static class DatabaseService
                 cmd.CommandText = """
                     INSERT INTO availability_daily
                     (machine_oid, machine_name, device_type, ip_address, local_date,
-                     uptime_seconds, downtime_seconds, observed_seconds)
-                    VALUES ($oid, $name, $dtype, $ip, $ldate, $up, $down, $obs)
+                     uptime_seconds, downtime_seconds, observed_seconds, excluded_seconds)
+                    VALUES ($oid, $name, $dtype, $ip, $ldate, $up, $down, $obs, $exc)
                     ON CONFLICT(machine_oid, device_type, ip_address, local_date)
                     DO UPDATE SET
                       machine_name = excluded.machine_name,
                       uptime_seconds = availability_daily.uptime_seconds + excluded.uptime_seconds,
                       downtime_seconds = availability_daily.downtime_seconds + excluded.downtime_seconds,
-                      observed_seconds = availability_daily.observed_seconds + excluded.observed_seconds
+                      observed_seconds = availability_daily.observed_seconds + excluded.observed_seconds,
+                      excluded_seconds = availability_daily.excluded_seconds + excluded.excluded_seconds
                     """;
                 cmd.Parameters.AddWithValue("$oid", machineOid);
                 cmd.Parameters.AddWithValue("$name", (object?)machineName ?? DBNull.Value);
@@ -337,7 +376,8 @@ public static class DatabaseService
                 cmd.Parameters.AddWithValue("$ldate", localDate);
                 cmd.Parameters.AddWithValue("$up", uptime);
                 cmd.Parameters.AddWithValue("$down", downtime);
-                cmd.Parameters.AddWithValue("$obs", seconds);
+                cmd.Parameters.AddWithValue("$obs", observed);
+                cmd.Parameters.AddWithValue("$exc", seconds - observed);
                 cmd.ExecuteNonQuery();
             }
             cursorTs = segmentEnd;
@@ -406,6 +446,7 @@ public static class DatabaseService
             double loss = stat?.PacketLossPct ?? 100.0;
             double? avgRtt = stat?.AvgRttMs;
             bool isAvailable = loss <= cfg.FailureLossThresholdPercent;
+            bool isExcludedUnit = _excludedAvailabilityOids.Contains(target.MachineOid);
 
             using (var histCmd = conn.CreateCommand())
             {
@@ -414,8 +455,8 @@ public static class DatabaseService
                     INSERT INTO ping_history
                     (scan_id, checked_at, machine_oid, machine_name, device_type,
                      ip_address, packets_sent, packets_received, packet_loss_pct,
-                     avg_rtt_ms, min_rtt_ms, max_rtt_ms, jitter_ms, is_available)
-                    VALUES ($sid, $chk, $oid, $name, $dtype, $ip, $ps, $pr, $loss, $rtt, NULL, NULL, NULL, $avail)
+                     avg_rtt_ms, min_rtt_ms, max_rtt_ms, jitter_ms, is_available, excluded)
+                    VALUES ($sid, $chk, $oid, $name, $dtype, $ip, $ps, $pr, $loss, $rtt, NULL, NULL, NULL, $avail, $exc)
                     """;
                 histCmd.Parameters.AddWithValue("$sid", scanId);
                 histCmd.Parameters.AddWithValue("$chk", finishedAt);
@@ -428,6 +469,7 @@ public static class DatabaseService
                 histCmd.Parameters.AddWithValue("$loss", loss);
                 histCmd.Parameters.AddWithValue("$rtt", (object?)avgRtt ?? DBNull.Value);
                 histCmd.Parameters.AddWithValue("$avail", isAvailable ? 1 : 0);
+                histCmd.Parameters.AddWithValue("$exc", isExcludedUnit ? 1 : 0);
                 histCmd.ExecuteNonQuery();
             }
 
@@ -463,13 +505,12 @@ public static class DatabaseService
             {
                 double gap = finishedAt - prevLastChk;
                 gapSeconds = gap;
-                bool isExcludedUnit = _excludedAvailabilityOids.Contains(target.MachineOid);
-                if (!isExcludedUnit && gap > 0.0 && gap <= cfg.MaxObservationGapSeconds && !skipAvailabilityTypes.Contains(target.DeviceType))
+                if (gap > 0.0 && gap <= cfg.MaxObservationGapSeconds && !skipAvailabilityTypes.Contains(target.DeviceType))
                 {
                     SplitIntervalByLocalDay(
                         conn, tx, prevLastChk, finishedAt,
                         target.MachineOid, target.MachineName, target.DeviceType, target.IpAddress,
-                        prevIsAvail, cfg.Timezone, cfg.BreakStart, cfg.BreakEnd);
+                        prevIsAvail, isExcludedUnit, cfg.Timezone, cfg.BreakStart, cfg.BreakEnd);
                 }
             }
 
@@ -669,13 +710,14 @@ public static class DatabaseService
             if (lastTs.HasValue)
             {
                 double gap = nowTs - lastTs.Value;
-                if (!_excludedAvailabilityOids.Contains(oid) && gap > 0.0 && gap <= maxGapSeconds)
+                if (gap > 0.0 && gap <= maxGapSeconds)
                 {
+                    bool isExcludedUnit = _excludedAvailabilityOids.Contains(oid);
                     SplitIntervalByLocalDay(
                         conn, tx, lastTs.Value, nowTs,
                         oid, name, "G", Constants.GpsAvailabilityKey,
-                        lastNormal != 0, cfg.Timezone, cfg.BreakStart, cfg.BreakEnd);
-                    counted++;
+                        lastNormal != 0, isExcludedUnit, cfg.Timezone, cfg.BreakStart, cfg.BreakEnd);
+                    if (!isExcludedUnit) counted++;
                 }
             }
 
@@ -737,7 +779,7 @@ public static class DatabaseService
         using var conn = ConnectDb(dbPath);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT machine_oid, device_type, ip_address, uptime_seconds, downtime_seconds, observed_seconds
+            SELECT machine_oid, device_type, ip_address, uptime_seconds, downtime_seconds, observed_seconds, excluded_seconds
             FROM availability_daily WHERE local_date = $ldate
             """;
         cmd.Parameters.AddWithValue("$ldate", localDate);
@@ -752,7 +794,7 @@ public static class DatabaseService
             double down = rdr.GetDouble(4);
             double obs = rdr.GetDouble(5);
             double? pct = obs > 0.0 ? (up / obs * 100.0) : null;
-            map[(oid, dtype, ip)] = new DailyAvailability(up, down, obs, pct);
+            map[(oid, dtype, ip)] = new DailyAvailability(up, down, obs, pct, rdr.GetDouble(6));
         }
         return map;
     }
@@ -1035,8 +1077,6 @@ public static class DatabaseService
             devByOidType[(oid, dtype)] = dev;
 
         var rowsOut = new List<Dictionary<string, object?>>();
-        var bdOids = new List<long>();
-        var excludedOids = new HashSet<long>();
 
         while (odbcReader.Read())
         {
@@ -1065,13 +1105,8 @@ public static class DatabaseService
                 ? (odbcReader.GetValue(dnameIdx)?.ToString()?.Trim() ?? "")
                 : "";
 
-            bool isIdwp = delayName.Contains("IDWP", StringComparison.OrdinalIgnoreCase);
-            if (isIdwp)
-            {
-                bdOids.Add(oid);
-                excludedOids.Add(oid);
-                continue;
-            }
+            // Unit IDWP tidak ditampilkan di dashboard.
+            if (delayName.Contains("IDWP", StringComparison.OrdinalIgnoreCase)) continue;
 
             var pingObj = new Dictionary<string, object?>();
             foreach (var dtype in Constants.OverallDeviceTypes)
@@ -1094,13 +1129,7 @@ public static class DatabaseService
 
             if (pingObj.Count == 0) continue;
 
-            bool isBd = delayCat is 165096025 or 165096022 || delayCls is 165097066 or 165097069;
-            bool isNormalUnit = IsUnitNormalForAvailability(mStatus == 1, delayCat, delayCls, delayName);
-            if (!isNormalUnit)
-            {
-                excludedOids.Add(oid);
-                bdOids.Add(oid);
-            }
+            bool isBd = IsBreakdown(delayCat, delayCls, delayName);
 
             double? satellites = null;
             string? gpsStateStr = null;
@@ -1127,14 +1156,6 @@ public static class DatabaseService
             });
         }
 
-        _excludedAvailabilityOids = excludedOids;
-        Interlocked.Exchange(ref _lastExcludedRefreshSec, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-
-        if (bdOids.Count > 0)
-        {
-            try { RecordBdDay(cfg.DbFile, todayLocal, bdOids); } catch { }
-        }
-
         return rowsOut;
     }
 
@@ -1144,7 +1165,6 @@ public static class DatabaseService
         double startTs = LocalTs(cfg.Timezone, reportDate, TimeOnly.MinValue);
         double endTs = LocalTs(cfg.Timezone, reportDate.AddDays(1), TimeOnly.MinValue);
         var (breakStart, breakEnd) = ResolveBreakWindow(cfg);
-        var excludedOids = GetExcludedOidsForDate(cfg, reportDate);
 
         var buckets = new Dictionary<(int Hour, string Dtype), (long OkCount, long TotalCount)>();
         double latestCheckedAt = 0.0;
@@ -1157,6 +1177,7 @@ public static class DatabaseService
                 FROM ping_history
                 WHERE checked_at >= $start AND checked_at < $end
                   AND device_type IN ('R', 'D', 'P')
+                  AND excluded = 0
                 """;
             cmd.Parameters.AddWithValue("$start", startTs);
             cmd.Parameters.AddWithValue("$end", endTs);
@@ -1165,12 +1186,10 @@ public static class DatabaseService
             while (rdr.Read())
             {
                 double chk = rdr.GetDouble(0);
-                long oid = rdr.GetInt64(1);
                 string dtype = rdr.GetString(2);
                 bool isAvail = rdr.GetInt64(3) != 0;
 
                 if (chk > latestCheckedAt) latestCheckedAt = chk;
-                if (excludedOids.Contains(oid)) continue;
                 var localTimeCheck = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTimeOffset.FromUnixTimeSeconds((long)Math.Floor(chk)).UtcDateTime, cfg.Timezone));
                 if (localTimeCheck >= breakStart && localTimeCheck < breakEnd) continue;
 

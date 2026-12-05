@@ -86,5 +86,8 @@ public sealed record DailyAvailability(
     double UptimeSeconds,
     double DowntimeSeconds,
     double ObservedSeconds,
-    double? AvailabilityPct
+    double? AvailabilityPct,
+    double ExcludedSeconds = 0
 );
+
+internal sealed record DelayRow(long Oid, bool IsActive, long? DelayCategory, long? DelayClass, string DelayName);

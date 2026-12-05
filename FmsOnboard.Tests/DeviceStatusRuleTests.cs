@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace FmsOnboard.Tests;
 
+[Collection("db")]
 public sealed class DeviceStatusRuleTests : IDisposable
 {
     // 2001-09-09 01:46:40 UTC, di luar jam istirahat bawaan.
