@@ -33,7 +33,7 @@ public static class AvailabilityReportService
         public double ExpectedSeconds;
     }
 
-    public static Dictionary<string, object?> BuildReport(AppConfig cfg, DateOnly reportDate)
+    public static Dictionary<string, object?> BuildReport(AppConfig cfg, DateOnly reportDate, Dictionary<long, MachineInfo>? machineMap = null)
     {
         var nowUtc = DateTimeOffset.UtcNow;
         var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(nowUtc.UtcDateTime, cfg.Timezone);
@@ -41,7 +41,7 @@ public static class AvailabilityReportService
             throw new InvalidOperationException("Tanggal laporan tidak boleh berada di masa depan.");
 
         var dateIso = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var machineMap = MachineMapService.LoadMachineMapForReport(cfg);
+        machineMap ??= MachineMapService.LoadMachineMapForReport(cfg);
         var bdOids = DatabaseService.GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
 
         bool satMode = GpsMetricService.SatelliteMode(cfg);

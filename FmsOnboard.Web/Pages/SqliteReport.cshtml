@@ -179,47 +179,7 @@
         }
         else if (!string.IsNullOrWhiteSpace(Cfg.DbFile) && System.IO.File.Exists(Cfg.DbFile))
         {
-            using var conn = new SqliteConnection($"Data Source={Cfg.DbFile};Mode=ReadOnly");
-            conn.Open();
-            var tables = new List<string>();
-            using (var cmdT = conn.CreateCommand())
-            {
-                cmdT.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%avail%';";
-                using var rT = cmdT.ExecuteReader();
-                while (rT.Read()) tables.Add(rT.GetString(0));
-            }
-            foreach (var tbl in tables)
-            {
-                string? dateCol = null;
-                using (var cmdC = conn.CreateCommand())
-                {
-                    cmdC.CommandText = $"PRAGMA table_info([{tbl.Replace("]", "]]")}]);";
-                    using var rC = cmdC.ExecuteReader();
-                    while (rC.Read())
-                    {
-                        var col = rC.GetString(1);
-                        if (col.Equals("date", StringComparison.OrdinalIgnoreCase) ||
-                            col.Equals("day", StringComparison.OrdinalIgnoreCase) ||
-                            col.Equals("report_date", StringComparison.OrdinalIgnoreCase))
-                        {
-                            dateCol = col;
-                            break;
-                        }
-                    }
-                }
-                if (dateCol is not null)
-                {
-                    using var cmdD = conn.CreateCommand();
-                    cmdD.CommandText = $"SELECT DISTINCT [{dateCol.Replace("]", "]]")}] FROM [{tbl.Replace("]", "]]")}] WHERE [{dateCol.Replace("]", "]]")}] IS NOT NULL;";
-                    using var rD = cmdD.ExecuteReader();
-                    while (rD.Read())
-                    {
-                        var raw = rD.GetValue(0)?.ToString()?.Trim();
-                        if (DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt) && dt <= today)
-                            targetDates.Add(dt);
-                    }
-                }
-            }
+            targetDates = DatabaseService.GetAvailabilityDates(Cfg.DbFile, today);
         }
         if (targetDates.Count == 0) targetDates.Add(today);
 
@@ -230,9 +190,11 @@
         var aggMap = new Dictionary<long, UnitAgg>();
         int latestTargetCount = 0;
 
+        // Mapping unit dimuat sekali; memuatnya per tanggal berarti satu query SQL Server per hari.
+        var machineMap = MachineMapService.LoadMachineMapForReport(Cfg);
         foreach (var dt in targetDates)
         {
-            var dayReport = AvailabilityReportService.BuildReport(Cfg, dt);
+            var dayReport = AvailabilityReportService.BuildReport(Cfg, dt, machineMap);
             if (!dayReport.TryGetValue("units", out var unitsObj) || unitsObj is not List<Dictionary<string, object?>> dayUnits)
                 continue;
 

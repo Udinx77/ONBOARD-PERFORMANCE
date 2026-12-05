@@ -869,6 +869,22 @@ public static class DatabaseService
         tx.Commit();
     }
 
+    public static SortedSet<DateOnly> GetAvailabilityDates(string dbPath, DateOnly upTo)
+    {
+        using var conn = ConnectDb(dbPath);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT local_date FROM availability_daily WHERE local_date <= $upTo";
+        cmd.Parameters.AddWithValue("$upTo", upTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        using var rdr = cmd.ExecuteReader();
+        var dates = new SortedSet<DateOnly>();
+        while (rdr.Read())
+        {
+            if (DateOnly.TryParseExact(rdr.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+                dates.Add(d);
+        }
+        return dates;
+    }
+
     public static HashSet<(string LocalDate, long Oid)> GetBdDays(string dbPath, string firstDate, string lastDate)
     {
         using var conn = ConnectDb(dbPath);
