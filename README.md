@@ -136,3 +136,10 @@ dotnet publish FmsOnboard.Collector/FmsOnboard.Collector.csproj -c Release -o C:
 
 ### 3. Menjalankan Aplikasi
 Pastikan `FmsOnboard.Collector` berjalan terlebih dahulu untuk mengisi data ping ke SQLite, kemudian jalankan `FmsOnboard.Web` (melalui Windows Service, IIS, atau skrip `.bat` launcher). Akses dashboard melalui browser pada alamat `http://<server-ip>:5001`.
+
+### 4. Upgrade dari Aturan Status Lama
+Aturan status lama memakai `FAILURE_LOSS_THRESHOLD_PERCENT=40` dan `RED_AFTER_MINUTES=15`. Nilai di `.env` mengalahkan nilai bawaan aplikasi.
+
+1. Periksa file `.env` yang dipakai Web Dashboard **dan** yang dipakai Collector. Masing-masing aplikasi membaca `.env` dari folder tempat ia dijalankan. Jika salah satu dari dua setelan itu ada, ubah menjadi `99` dan `5`, atau hapus barisnya.
+2. Publish ulang, lalu restart Collector dan Web Dashboard.
+3. Catat tanggal pemasangan. Data sebelum tanggal itu dihitung dengan aturan lama, sehingga laporan yang melewati tanggal tersebut mencampur dua aturan.
