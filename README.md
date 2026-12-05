@@ -143,3 +143,11 @@ Aturan status lama memakai `FAILURE_LOSS_THRESHOLD_PERCENT=40` dan `RED_AFTER_MI
 1. Periksa file `.env` yang dipakai Web Dashboard **dan** yang dipakai Collector. Masing-masing aplikasi membaca `.env` dari folder tempat ia dijalankan. Jika salah satu dari dua setelan itu ada, ubah menjadi `99` dan `5`, atau hapus barisnya.
 2. Publish ulang, lalu restart Collector dan Web Dashboard.
 3. Catat tanggal pemasangan. Data sebelum tanggal itu dihitung dengan aturan lama, sehingga laporan yang melewati tanggal tersebut mencampur dua aturan.
+
+### 5. Upgrade Perhitungan Delay dan BD
+Laporan tidak lagi membuang unit seharian. Hanya menit saat unit delay atau BD yang tidak dihitung, sehingga angka laporan akan berubah.
+
+- Collector dan Web Dashboard **wajib** diperbarui bersamaan. Web lama masih menghapus penanda BD, dan collector lama tidak mencatat menit yang dikecualikan.
+- Data yang tersimpan sebelum upgrade tidak punya catatan menit yang dikecualikan.
+- Perangkat yang punya menit dikecualikan tetapi tidak punya data tidak dihitung sebagai target. Sisa harinya tetap masuk coverage.
+- Jika SQL Server tidak terjangkau lebih dari 5 menit, daftar pengecualian dikosongkan dan semua unit dihitung normal.

@@ -22,7 +22,7 @@ Hasil satu scan berlaku sampai scan berikutnya.
 Waktu yang tidak dihitung:
 
 - Jam istirahat.
-- Unit yang sedang delay atau BD.
+- Menit saat unit sedang delay atau BD. Sisa hari tetap dihitung.
 - Jeda antar-scan yang lebih lama dari `MAX_OBSERVATION_GAP_SECONDS`.
 
 ## Availability Perangkat Onboard secara keseluruhan
