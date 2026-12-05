@@ -1817,7 +1817,8 @@ FROM UnitCycleSummary;";
     }
 
     const REPORT_DATE_ISO = "@selectedDateStr";
-    const IS_CUSTOM_DATE = @(hasCustomDate ? "true" : "false");
+    // Data live hanya berisi hari ini, jadi tidak boleh menimpa kartu periode yang lebih panjang.
+    const LIVE_CARDS = @(!hasCustomDate && startRunDate == today ? "true" : "false");
     const DONUT_CIRCUMFERENCE = 2 * Math.PI * 44;
 
     function getToneFromPct(val) {
@@ -2063,7 +2064,7 @@ FROM UnitCycleSummary;";
         .build();
 
       conn.on("availability_overall", data => {
-        if (!IS_CUSTOM_DATE && data && data.overall) {
+        if (LIVE_CARDS && data && data.overall) {
           const ov = data.overall;
           const unitTargets = ov.combined?.active_unit_count ??
             (ov.combined?.target_count != null ? Math.round(Number(ov.combined.target_count) / 3) : null);
