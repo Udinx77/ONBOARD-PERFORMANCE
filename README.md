@@ -110,6 +110,8 @@ Sesuaikan konfigurasi pada `appsettings.json` atau variabel lingkungan (`.env`) 
 | `GpsRedBelow` | Batas maksimum jumlah satelit GPS yang dikategorikan kritis (merah) |
 | `GpsYellowMax` | Batas maksimum jumlah satelit GPS yang dikategorikan peringatan (kuning) |
 | `SqlRefreshSeconds` | Interval siklus pembacaan data telemetri dari SQL Server (dalam detik) |
+| `FAILURE_LOSS_THRESHOLD_PERCENT` | Batas packet loss yang masih dihitung available. Bawaan 99: satu balasan sudah cukup |
+| `RED_AFTER_MINUTES` | Lama tanpa balasan sebelum status menjadi RTO. Bawaan 5 |
 
 ---
 

@@ -1,13 +1,31 @@
-Menentukan Availability setiap Perangkat Onboard
+# Menentukan Availability setiap Perangkat Onboard
 
-	Hitung latensi:
-	- Ping ke IP yang dituju, hitung hasil ping
-	- Jika latensi >=25, maka Latensi = 0
-	- Jika latensi <25, maka Latensi = 1
-	- Perhitungan dilakukan setiap jam
-	- Presentase latensi dihitung dari frekuensi 0 dan 1
+## Aturan status
 
-Menentukan Availability Perangkat Onboard secara keseluruhan:
-	- Minimun Availability Perangkat dalam 1 siklus (1 jam): 98%
-	- Persentase latensi perangkat R, D, P dihitung dari semua siklus
-	 
+Satu scan mengirim 5 paket ping ke satu IP.
+
+| Paket diterima | Status | Dihitung |
+|---|---|---|
+| 5 | Reply | Uptime |
+| 1 sampai 4 | Intermittent | Uptime |
+| 0, belum 5 menit berturut-turut | Putus < 5 menit | Downtime |
+| 0, sudah 5 menit atau lebih | RTO | Downtime |
+
+Downtime dihitung sejak scan gagal pertama. Satu paket yang diterima mengakhiri keadaan putus.
+
+## Cara hitung
+
+`availability = uptime / (uptime + downtime) x 100%`
+
+Hasil satu scan berlaku sampai scan berikutnya.
+
+Waktu yang tidak dihitung:
+
+- Jam istirahat.
+- Unit yang sedang delay atau BD.
+- Jeda antar-scan yang lebih lama dari `MAX_OBSERVATION_GAP_SECONDS`.
+
+## Availability Perangkat Onboard secara keseluruhan
+
+- Minimum availability perangkat dalam 1 siklus (1 jam): 98%.
+- Persentase availability perangkat R, D, dan P dihitung dari semua siklus.
