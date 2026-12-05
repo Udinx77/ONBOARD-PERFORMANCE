@@ -30,6 +30,7 @@ public static class AvailabilityReportService
         public double UptimeSeconds;
         public double DowntimeSeconds;
         public double ObservedSeconds;
+        public double ExpectedSeconds;
     }
 
     public static Dictionary<string, object?> BuildReport(AppConfig cfg, DateOnly reportDate)
@@ -41,7 +42,7 @@ public static class AvailabilityReportService
 
         var dateIso = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var machineMap = MachineMapService.LoadMachineMapForReport(cfg);
-        var excludeOids = DatabaseService.GetExcludedOidsForDate(cfg, reportDate);
+        var bdOids = DatabaseService.GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
 
         bool satMode = GpsMetricService.SatelliteMode(cfg);
         var types = Constants.DeviceTypes
@@ -69,15 +70,16 @@ public static class AvailabilityReportService
 
         foreach (var (oid, machine) in sortedMachines)
         {
-            bool excluded = excludeOids.Contains(oid);
+            bool hadBreakdown = bdOids.Contains(oid);
+            bool hasTarget = false;
             var devicesObj = new Dictionary<string, Dictionary<string, object?>>();
-            double unitUp = 0, unitDown = 0, unitObs = 0;
+            double unitUp = 0, unitDown = 0, unitObs = 0, unitExpected = 0;
             long configuredCount = 0;
 
             foreach (var dtype in types)
             {
                 string? ip = (dtype == "G" && satMode) ? Constants.GpsAvailabilityKey : machine.GetIp(dtype);
-                double up = 0, dn = 0, ob = 0;
+                double up = 0, dn = 0, ob = 0, skipped = 0, expected = 0;
 
                 if (ip is not null)
                 {
@@ -87,7 +89,9 @@ public static class AvailabilityReportService
                         up = a.UptimeSeconds;
                         dn = a.DowntimeSeconds;
                         ob = a.ObservedSeconds;
+                        skipped = a.ExcludedSeconds;
                     }
+                    expected = Math.Max(0.0, periodSeconds - skipped);
                     statusMap.TryGetValue(key, out var st);
 
                     string? lastChk = null;
@@ -112,7 +116,9 @@ public static class AvailabilityReportService
                         ["downtime_seconds"] = dn,
                         ["observed_seconds"] = ob,
                         ["availability_pct"] = AvailabilityPct(up, ob),
-                        ["coverage_pct"] = CoveragePct(ob, periodSeconds)
+                        ["excluded_seconds"] = skipped,
+                        ["expected_seconds"] = expected,
+                        ["coverage_pct"] = CoveragePct(ob, expected)
                     };
                 }
                 else
@@ -132,37 +138,45 @@ public static class AvailabilityReportService
                         ["downtime_seconds"] = 0.0,
                         ["observed_seconds"] = 0.0,
                         ["availability_pct"] = null,
+                        ["excluded_seconds"] = 0.0,
+                        ["expected_seconds"] = 0.0,
                         ["coverage_pct"] = 0.0
                     };
                 }
 
-                if (dtype == "G" && ip is not null && !excluded)
+                // Perangkat yang seluruh datanya dikecualikan bukan target; menitnya juga tidak diharapkan.
+                bool isTarget = ip is not null && (ob > 0.0 || skipped <= 0.0);
+
+                if (dtype == "G" && ip is not null)
                 {
-                    gpsAgg.TargetCount++;
+                    if (isTarget) gpsAgg.TargetCount++;
                     if (ob > 0.0) gpsAgg.DevicesWithData++;
                     gpsAgg.UptimeSeconds += up;
                     gpsAgg.DowntimeSeconds += dn;
                     gpsAgg.ObservedSeconds += ob;
+                    gpsAgg.ExpectedSeconds += expected;
                 }
 
                 if (!overallTypes.Contains(dtype)) continue;
 
                 if (ip is not null) configuredCount++;
-                if (!excluded && aggregate.TryGetValue(dtype, out var agg))
+                if (aggregate.TryGetValue(dtype, out var agg))
                 {
-                    if (ip is not null) agg.TargetCount++;
+                    if (isTarget) agg.TargetCount++;
                     if (ob > 0.0) agg.DevicesWithData++;
                     agg.UptimeSeconds += up;
                     agg.DowntimeSeconds += dn;
                     agg.ObservedSeconds += ob;
+                    agg.ExpectedSeconds += expected;
                 }
 
+                hasTarget |= isTarget;
+                unitExpected += expected;
                 unitUp += up;
                 unitDown += dn;
                 unitObs += ob;
             }
 
-            double unitExpected = periodSeconds * configuredCount;
             unitRows.Add(new Dictionary<string, object?>
             {
                 ["machine_oid"] = oid,
@@ -174,7 +188,8 @@ public static class AvailabilityReportService
                 ["unit_availability_pct"] = AvailabilityPct(unitUp, unitObs),
                 ["unit_coverage_pct"] = CoveragePct(unitObs, unitExpected),
                 ["configured_device_count"] = configuredCount,
-                ["excluded"] = excluded
+                ["excluded"] = hadBreakdown,
+                ["is_target"] = hasTarget
             });
         }
 
@@ -199,12 +214,12 @@ public static class AvailabilityReportService
 
         var overallObj = new Dictionary<string, Dictionary<string, object?>>();
         long totalTargets = 0, totalWithData = 0;
-        double totalUp = 0, totalDown = 0, totalObs = 0;
+        double totalUp = 0, totalDown = 0, totalObs = 0, totalExpected = 0;
 
         foreach (var dtype in overallTypes)
         {
             var agg = aggregate[dtype];
-            double expected = periodSeconds * agg.TargetCount;
+            totalExpected += agg.ExpectedSeconds;
             totalTargets += agg.TargetCount;
             totalWithData += agg.DevicesWithData;
             totalUp += agg.UptimeSeconds;
@@ -218,14 +233,13 @@ public static class AvailabilityReportService
                 ["uptime_seconds"] = agg.UptimeSeconds,
                 ["downtime_seconds"] = agg.DowntimeSeconds,
                 ["observed_seconds"] = agg.ObservedSeconds,
-                ["expected_seconds"] = expected,
+                ["expected_seconds"] = agg.ExpectedSeconds,
                 ["availability_pct"] = AvailabilityPct(agg.UptimeSeconds, agg.ObservedSeconds),
-                ["coverage_pct"] = CoveragePct(agg.ObservedSeconds, expected)
+                ["coverage_pct"] = CoveragePct(agg.ObservedSeconds, agg.ExpectedSeconds)
             };
         }
 
-        int activeUnitCount = machineMap.Keys.Count(oid => !excludeOids.Contains(oid));
-        double totalExpected = periodSeconds * totalTargets;
+        int activeUnitCount = unitRows.Count(u => u["is_target"] is true);
         overallObj["combined"] = new Dictionary<string, object?>
         {
             ["active_unit_count"] = activeUnitCount,
@@ -242,7 +256,6 @@ public static class AvailabilityReportService
         Dictionary<string, object?>? gpsOverall = null;
         if (gpsAgg.TargetCount > 0)
         {
-            double exp = periodSeconds * gpsAgg.TargetCount;
             gpsOverall = new Dictionary<string, object?>
             {
                 ["target_count"] = gpsAgg.TargetCount,
@@ -250,9 +263,9 @@ public static class AvailabilityReportService
                 ["uptime_seconds"] = gpsAgg.UptimeSeconds,
                 ["downtime_seconds"] = gpsAgg.DowntimeSeconds,
                 ["observed_seconds"] = gpsAgg.ObservedSeconds,
-                ["expected_seconds"] = exp,
+                ["expected_seconds"] = gpsAgg.ExpectedSeconds,
                 ["availability_pct"] = AvailabilityPct(gpsAgg.UptimeSeconds, gpsAgg.ObservedSeconds),
-                ["coverage_pct"] = CoveragePct(gpsAgg.ObservedSeconds, exp)
+                ["coverage_pct"] = CoveragePct(gpsAgg.ObservedSeconds, gpsAgg.ExpectedSeconds)
             };
         }
 
@@ -290,7 +303,7 @@ public static class AvailabilityReportService
             ["unit_count"] = machineMap.Count,
             ["device_types"] = types,
             ["overall_device_types"] = overallTypes,
-            ["excluded_count"] = machineMap.Keys.Count(oid => excludeOids.Contains(oid)),
+            ["excluded_count"] = machineMap.Keys.Count(bdOids.Contains),
             ["latest_status_count"] = statusMap.Count,
             ["latest_scan"] = scanInfo,
             ["overall"] = overallObj,
@@ -533,7 +546,7 @@ public static class AvailabilityReportService
                 {
                     col.Item().Text("NETWORK AVAILABILITY & SQLITE STATUS REPORT").Bold().FontSize(14);
                     col.Item().Text(
-                        $"Tanggal: {report["date"]} | Timezone: {report["timezone"]} | Dibuat: {report["generated_at"]} | Total unit: {report["unit_count"]} | Excluded BD: {report["excluded_count"]}")
+                        $"Tanggal: {report["date"]} | Timezone: {report["timezone"]} | Dibuat: {report["generated_at"]} | Total unit: {report["unit_count"]} | Unit sempat BD: {report["excluded_count"]} | Menit delay/BD tidak dihitung")
                         .FontSize(8.5f);
                     col.Item().PaddingBottom(6);
                 });

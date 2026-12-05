@@ -45,18 +45,6 @@ public static class DatabaseService
             ? (cfg.BreakStart, cfg.BreakEnd)
             : (new TimeOnly(12, 0), new TimeOnly(13, 0));
 
-    public static HashSet<long> GetExcludedOidsForDate(AppConfig cfg, DateOnly reportDate)
-    {
-        string dateIso = reportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone));
-        if (reportDate == todayLocal && !string.IsNullOrWhiteSpace(cfg.SqlConnectionString))
-        {
-            EnsureExcludedOidsFresh(cfg, forceRefresh: true);
-            return [.. _excludedAvailabilityOids];
-        }
-        return GetBdDays(cfg.DbFile, dateIso, dateIso).Select(x => x.Oid).ToHashSet();
-    }
-
     // Kategori 165096025/165096022 dan kelas delay 165097066/165097069 adalah breakdown di MineStar.
     public static bool IsBreakdown(long? delayCat, long? delayCls, string? delayName) =>
         delayCat is 165096025 or 165096022 ||
@@ -92,7 +80,7 @@ public static class DatabaseService
         return !hasAnyActiveDelay;
     }
 
-    private static void EnsureExcludedOidsFresh(AppConfig cfg, bool forceRefresh = false)
+    private static void EnsureExcludedOidsFresh(AppConfig cfg)
     {
         long nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         // Daftar basi dibuang supaya unit tidak terus dikecualikan saat SQL Server lama tidak terjangkau.
@@ -102,7 +90,7 @@ public static class DatabaseService
             Console.Error.WriteLine("[SQL] Daftar pengecualian unit lebih tua dari 5 menit dan dikosongkan.");
         }
         long prev = Interlocked.Read(ref _lastExcludedRefreshSec);
-        if (!forceRefresh && (nowSec - prev < 15 || Interlocked.CompareExchange(ref _lastExcludedRefreshSec, nowSec, prev) != prev))
+        if (nowSec - prev < 15 || Interlocked.CompareExchange(ref _lastExcludedRefreshSec, nowSec, prev) != prev)
             return;
 
         try

@@ -686,7 +686,7 @@
         <span class="legend-item"><span class="leg-dot" style="background:#3b141b;border-color:#8f2d3f;"></span>@(FmsOnboard.Core.DeviceStatusDisplay.Label("Red", Cfg.RedAfterMinutes))</span>
         <span class="legend-item"><span class="leg-dot" style="background:#1a1d24;border-color:#323744;"></span>Tidak ada IP / N/A</span>
       </div>
-      <div>OP: Operasional, HS: Health/Delay, R: Radio, D: Display, P: PLE, G: GPS Satelit (merah &le; @Cfg.GpsRedBelow, kuning &le; @Cfg.GpsYellowMax). Jam istirahat 12:00-13:00 serta unit delay/BD/IDWP dikecualikan dari availability. Klik card unit untuk detail perangkat, Cycle &amp; Payload.</div>
+      <div>OP: Operasional, HS: Health/Delay, R: Radio, D: Display, P: PLE, G: GPS Satelit (merah &le; @Cfg.GpsRedBelow, kuning &le; @Cfg.GpsYellowMax). Jam istirahat 12:00-13:00 serta menit saat unit delay/BD/IDWP tidak dihitung dalam availability. Klik card unit untuk detail perangkat, Cycle &amp; Payload.</div>
     </footer>
   </main>
 
@@ -1087,7 +1087,7 @@
         const ov = data.overall;
         const activeUnits = ov.combined?.active_unit_count ?? Math.round((ov.combined?.target_count ?? 0) / 3);
         const totalDevs = ov.combined?.target_count ?? 0;
-        baseTelemetryCaption = `Target ${activeUnits} unit normal (${totalDevs} perangkat) | ${data.excluded_count ?? 0} unit non-normal/BD tidak dihitung`;
+        baseTelemetryCaption = `Target ${activeUnits} unit (${totalDevs} perangkat) | ${data.excluded_count ?? 0} unit sempat BD hari ini | menit delay/BD tidak dihitung`;
         renderSubCaption();
       });
 

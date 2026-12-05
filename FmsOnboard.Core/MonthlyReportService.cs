@@ -33,8 +33,9 @@ public static class MonthlyReportService
         public double Down;
         public double Obs;
         public readonly HashSet<string> Days = [];
-        public double ExpAll;
-        public double ExpNet;
+        public double Expected;
+        public double Excluded;
+        public Dictionary<string, double> ExcludedByDay = [];
     }
 
     public static Dictionary<string, object?> BuildMonthlyReport(AppConfig cfg, string month)
@@ -67,13 +68,13 @@ public static class MonthlyReportService
             expectedDay[d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)] = sec;
         }
 
-        var rows = new List<(string LocalDate, long Oid, string? Name, string Dtype, string Ip, double Up, double Down, double Obs)>();
+        var rows = new List<(string LocalDate, long Oid, string? Name, string Dtype, string Ip, double Up, double Down, double Obs, double Excluded)>();
         using (var conn = DatabaseService.ConnectDb(cfg.DbFile))
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = """
                 SELECT local_date, machine_oid, machine_name, device_type, ip_address,
-                       uptime_seconds, downtime_seconds, observed_seconds
+                       uptime_seconds, downtime_seconds, observed_seconds, excluded_seconds
                 FROM availability_daily
                 WHERE local_date >= $f AND local_date <= $l
                 ORDER BY local_date
@@ -91,7 +92,8 @@ public static class MonthlyReportService
                     rdr.GetString(4),
                     rdr.IsDBNull(5) ? 0.0 : rdr.GetDouble(5),
                     rdr.IsDBNull(6) ? 0.0 : rdr.GetDouble(6),
-                    rdr.IsDBNull(7) ? 0.0 : rdr.GetDouble(7)
+                    rdr.IsDBNull(7) ? 0.0 : rdr.GetDouble(7),
+                    rdr.GetDouble(8)
                 ));
             }
         }
@@ -100,12 +102,6 @@ public static class MonthlyReportService
             throw new InvalidOperationException($"Tidak ada data availability pada bulan {month}.");
 
         var bdDays = DatabaseService.GetBdDays(cfg.DbFile, firstIso, lastIso);
-        if (lastCounted == todayDate)
-        {
-            var todayIso = todayDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            foreach (var oid in DatabaseService.GetExcludedOidsForDate(cfg, todayDate))
-                bdDays.Add((todayIso, oid));
-        }
         var types = Constants.DeviceTypes.Where(t => rows.Any(r => r.Dtype == t)).ToList();
         var overallTypes = Constants.OverallDeviceTypes.Where(t => types.Contains(t)).ToList();
 
@@ -113,7 +109,7 @@ public static class MonthlyReportService
         var dev = new Dictionary<(long, string), DevAcc>();
         var dayType = new Dictionary<(string, string), (double Up, double Obs)>();
 
-        foreach (var (localDate, oid, nameOpt, dtype, ip, up, down, obs) in rows)
+        foreach (var (localDate, oid, nameOpt, dtype, ip, up, down, obs, skipped) in rows)
         {
             if (!string.IsNullOrEmpty(nameOpt)) names[oid] = nameOpt;
             if (!dev.TryGetValue((oid, dtype), out var entry))
@@ -125,13 +121,12 @@ public static class MonthlyReportService
             entry.Up += up;
             entry.Down += down;
             entry.Obs += obs;
-            entry.Days.Add(localDate);
+            if (obs > 0.0) entry.Days.Add(localDate);
+            entry.Excluded += skipped;
+            entry.ExcludedByDay[localDate] = entry.ExcludedByDay.GetValueOrDefault(localDate) + skipped;
 
-            if (!bdDays.Contains((localDate, oid)))
-            {
-                dayType.TryGetValue((localDate, dtype), out var cur);
-                dayType[(localDate, dtype)] = (cur.Up + up, cur.Obs + obs);
-            }
+            dayType.TryGetValue((localDate, dtype), out var cur);
+            dayType[(localDate, dtype)] = (cur.Up + up, cur.Obs + obs);
         }
 
         try
@@ -145,14 +140,13 @@ public static class MonthlyReportService
         }
         catch { }
 
-        foreach (var ((oid, _), d) in dev)
+        foreach (var d in dev.Values)
         {
             foreach (var day in days)
             {
                 var iso = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 double sec = expectedDay.GetValueOrDefault(iso, 0.0);
-                d.ExpAll += sec;
-                if (!bdDays.Contains((iso, oid))) d.ExpNet += sec;
+                d.Expected += Math.Max(0.0, sec - d.ExcludedByDay.GetValueOrDefault(iso));
             }
         }
 
@@ -165,9 +159,9 @@ public static class MonthlyReportService
             double up = 0, down = 0, obs = 0, exp = 0;
             long count = 0;
 
-            foreach (var (localDate, oid, _, dtype, _, rUp, rDown, rObs) in rows)
+            foreach (var (_, _, _, dtype, _, rUp, rDown, rObs, _) in rows)
             {
-                if (selected.Contains(dtype) && !bdDays.Contains((localDate, oid)))
+                if (selected.Contains(dtype))
                 {
                     up += rUp;
                     down += rDown;
@@ -178,8 +172,8 @@ public static class MonthlyReportService
             {
                 if (selected.Contains(dtype))
                 {
-                    count++;
-                    exp += d.ExpNet;
+                    if (d.Obs > 0.0 || d.Excluded <= 0.0) count++;
+                    exp += d.Expected;
                 }
             }
 
@@ -189,6 +183,7 @@ public static class MonthlyReportService
                 ["uptime_seconds"] = up,
                 ["downtime_seconds"] = down,
                 ["observed_seconds"] = obs,
+                ["expected_seconds"] = exp,
                 ["availability_pct"] = Pct(up, obs),
                 ["coverage_pct"] = Cov(obs, exp)
             };
@@ -216,14 +211,14 @@ public static class MonthlyReportService
                         ["availability_pct"] = Pct(d.Up, d.Obs),
                         ["downtime_seconds"] = d.Down,
                         ["observed_seconds"] = d.Obs,
-                        ["coverage_pct"] = Cov(d.Obs, d.ExpAll)
+                        ["coverage_pct"] = Cov(d.Obs, d.Expected)
                     };
                     obsDays.UnionWith(d.Days);
                     if (overallTypes.Contains(t))
                     {
                         uUp += d.Up;
                         uObs += d.Obs;
-                        uExp += d.ExpAll;
+                        uExp += d.Expected;
                     }
                 }
                 else
@@ -422,7 +417,7 @@ public static class MonthlyReportService
         var dHeaders = new List<string> { "Tanggal" };
         foreach (var t in types) dHeaders.Add($"Availability {AvailabilityReportService.DeviceLabel(t)} (%)");
         dHeaders.Add($"Overall {string.Join("+", overallTypes)} (%)");
-        dHeaders.Add("Unit BD dikecualikan");
+        dHeaders.Add("Unit sempat BD");
 
         for (int c = 0; c < dHeaders.Count; c++)
         {

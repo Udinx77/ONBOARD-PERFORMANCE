@@ -13,6 +13,7 @@
         public double UptimeSeconds { get; set; }
         public double DowntimeSeconds { get; set; }
         public double ExpectedSeconds { get; set; }
+        public double ExcludedSeconds { get; set; }
         public double? AvailabilityPct => (UptimeSeconds + DowntimeSeconds) > 0.0
             ? (UptimeSeconds / (UptimeSeconds + DowntimeSeconds)) * 100.0
             : null;
@@ -238,7 +239,7 @@
             if (dt == endRunDate)
             {
                 excludedLatestCount = dayUnits.Count(u => GetBool(u, "excluded"));
-                latestTargetCount = dayUnits.Count(u => !GetBool(u, "excluded"));
+                latestTargetCount = dayUnits.Count(u => GetBool(u, "is_target"));
             }
 
             foreach (var u in dayUnits)
@@ -254,11 +255,11 @@
                     uAgg = new UnitAgg { MachineOid = oid, MachineName = mName, Rank = rankVal };
                     aggMap[oid] = uAgg;
                 }
+                uAgg.Excluded |= excl;
 
                 if (dt == endRunDate || uAgg.Rank == 0)
                 {
                     uAgg.MachineName = mName;
-                    uAgg.Excluded = excl;
                     if (rankVal > 0) uAgg.Rank = rankVal;
                 }
 
@@ -277,12 +278,11 @@
                     double up = GetDbl(d, "uptime_seconds");
                     double down = GetDbl(d, "downtime_seconds");
                     double obs = GetDbl(d, "observed_seconds", up + down);
-                    double covPct = GetDbl(d, "coverage_pct");
-                    double exp = covPct > 0.0 ? (obs / (covPct / 100.0)) : 86400.0;
 
                     dAgg.UptimeSeconds += up;
                     dAgg.DowntimeSeconds += down;
-                    dAgg.ExpectedSeconds += exp;
+                    dAgg.ExpectedSeconds += GetDbl(d, "expected_seconds");
+                    dAgg.ExcludedSeconds += GetDbl(d, "excluded_seconds");
 
                     if (dt == endRunDate)
                     {
@@ -328,7 +328,6 @@
             double sumUp = 0.0, sumDown = 0.0, sumExp = 0.0;
             foreach (var u in unitList)
             {
-                if (u.Excluded) continue;
                 if (u.Devices.TryGetValue(code, out var dev))
                 {
                     sumUp += dev.UptimeSeconds;
@@ -346,7 +345,6 @@
         {
             foreach (var u in unitList)
             {
-                if (u.Excluded) continue;
                 if (u.Devices.TryGetValue(code, out var dev))
                 {
                     combUp += dev.UptimeSeconds;
@@ -359,7 +357,6 @@
         double combCov = combExp > 0.0 ? Math.Min(100.0, ((combUp + combDown) / combExp) * 100.0) : 0.0;
         summaryCards["Overall"] = (combAvail, combCov, latestTargetCount);
 
-        var excludedUnitNames = unitList.Where(u => u.Excluded).Select(u => u.MachineName.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var cyclePayloadByTruck = new Dictionary<string, (long TotalCount, long AutoCount, long EditCount, double? CyclePct, long GoodCount, long BadCount, double? PayloadPct, string Summary)>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(Cfg.SqlConnectionString))
         {
@@ -422,7 +419,7 @@ FROM UnitCycleSummary;";
                 {
                     if (rdr.IsDBNull(0)) continue;
                     string truck = rdr.GetString(0).Trim();
-                    if (string.IsNullOrEmpty(truck) || excludedUnitNames.Contains(truck)) continue;
+                    if (string.IsNullOrEmpty(truck)) continue;
 
                     long tot = rdr.IsDBNull(1) ? 0L : Convert.ToInt64(rdr.GetValue(1), CultureInfo.InvariantCulture);
                     long auto = rdr.IsDBNull(2) ? 0L : Convert.ToInt64(rdr.GetValue(2), CultureInfo.InvariantCulture);
@@ -483,7 +480,10 @@ FROM UnitCycleSummary;";
             .Take(10)
             .ToList();
 
-        topLowest = unitList.Where(u => !u.Excluded).OrderBy(u => u.OverallPct ?? -1.0)
+        // Unit tanpa angka tetap tampil kecuali memang dikecualikan, supaya radio mati tidak hilang.
+        topLowest = unitList
+            .Where(u => u.OverallPct.HasValue || overallCodes.All(c => !u.Devices.TryGetValue(c, out var d) || d.ExcludedSeconds <= 0.0))
+            .OrderBy(u => u.OverallPct ?? -1.0)
             .ThenBy(u => u.OverallObservedSeconds)
             .ThenBy(u => u.MachineName, StringComparer.OrdinalIgnoreCase)
             .Take(10)
@@ -1494,7 +1494,7 @@ FROM UnitCycleSummary;";
         <section aria-label="Ranking Availability Unit">
           <div class="section-title">
             <span>Ranking Top 10 Availability Unit (Sejak Awal Running)</span>
-            <span>BD/Antri Terkini: @excludedLatestCount unit | Target Cycle &amp; Payload: &ge; 98.00%</span>
+            <span>Unit sempat BD (hari terakhir): @excludedLatestCount | Menit delay/BD tidak dihitung | Target Cycle &amp; Payload: &ge; 98.00%</span>
           </div>
 
           <div class="ranking-grid">

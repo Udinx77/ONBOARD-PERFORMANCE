@@ -242,25 +242,6 @@ app.MapGet("/api/availability/cycle-payload", (HttpContext ctx, AppConfig c, ILo
     if (string.IsNullOrWhiteSpace(c.SqlConnectionString))
         return Results.Ok(new { ok = false, date = targetDate.ToString("yyyy-MM-dd", inv), units, overall = (object?)null });
 
-    var excludedTruckNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    try
-    {
-        var excludedOids = DatabaseService.GetExcludedOidsForDate(c, targetDate);
-        if (excludedOids.Count > 0)
-        {
-            var machineMap = MachineMapService.LoadMachineMapForReport(c);
-            foreach (var oid in excludedOids)
-            {
-                if (machineMap.TryGetValue(oid, out var info) && !string.IsNullOrWhiteSpace(info.Name))
-                    excludedTruckNames.Add(info.Name.Trim());
-            }
-        }
-    }
-    catch (Exception ex)
-    {
-        log.LogWarning(ex, "Gagal memuat daftar pengecualian unit untuk cycle-payload.");
-    }
-
     var (breakStart, breakEnd) = DatabaseService.ResolveBreakWindow(c);
     string startWita = $"{targetDate.ToString("yyyy-MM-dd", inv)} 00:00:00";
     string endWita = $"{targetDate.AddDays(1).ToString("yyyy-MM-dd", inv)} 00:00:00";
@@ -331,7 +312,7 @@ FROM UnitCycleSummary;";
         {
             if (rdr.IsDBNull(0)) continue;
             string truck = rdr.GetString(0).Trim();
-            if (string.IsNullOrEmpty(truck) || excludedTruckNames.Contains(truck)) continue;
+            if (string.IsNullOrEmpty(truck)) continue;
 
             long total = rdr.IsDBNull(1) ? 0L : Convert.ToInt64(rdr.GetValue(1), inv);
             long auto = rdr.IsDBNull(2) ? 0L : Convert.ToInt64(rdr.GetValue(2), inv);
