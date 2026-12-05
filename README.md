@@ -147,7 +147,8 @@ Aturan status lama memakai `FAILURE_LOSS_THRESHOLD_PERCENT=40` dan `RED_AFTER_MI
 ### 5. Upgrade Perhitungan Delay dan BD
 Laporan tidak lagi membuang unit seharian. Hanya menit saat unit delay atau BD yang tidak dihitung, sehingga angka laporan akan berubah.
 
-- Collector dan Web Dashboard **wajib** diperbarui bersamaan. Web lama masih menghapus penanda BD, dan collector lama tidak mencatat menit yang dikecualikan.
-- Data yang tersimpan sebelum upgrade tidak punya catatan menit yang dikecualikan.
+- Collector dan Web Dashboard **wajib** diperbarui bersamaan. Web lama masih menghapus penanda BD dan mencatat semua unit tidak normal sebagai BD, dan collector lama tidak mencatat menit yang dikecualikan.
+- Data yang tersimpan sebelum upgrade tidak punya catatan menit yang dikecualikan. Pada hari-hari itu, unit yang dulu dilewati tidak punya data tetapi tetap diharapkan penuh, sehingga coverage laporan lama bisa turun.
+- Penanda BD yang tercatat sebelum upgrade bisa mencakup unit yang hanya delay biasa.
 - Perangkat yang punya menit dikecualikan tetapi tidak punya data tidak dihitung sebagai target. Sisa harinya tetap masuk coverage.
 - Jika SQL Server tidak terjangkau lebih dari 5 menit, daftar pengecualian dikosongkan dan semua unit dihitung normal.
