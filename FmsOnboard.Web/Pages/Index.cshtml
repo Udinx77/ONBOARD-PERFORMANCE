@@ -680,10 +680,10 @@
 
     <footer class="legend-footer">
       <div class="legend-items">
-        <span class="legend-item"><span class="leg-dot" style="background:#143628;border-color:#287354;"></span>Normal</span>
-        <span class="legend-item"><span class="leg-dot" style="background:#382b10;border-color:#8c6a1f;"></span>Gangguan ringan</span>
-        <span class="legend-item"><span class="leg-dot" style="background:#3b1e10;border-color:#8f4722;"></span>Gangguan sedang</span>
-        <span class="legend-item"><span class="leg-dot" style="background:#3b141b;border-color:#8f2d3f;"></span>Gangguan berat / RTO</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#143628;border-color:#287354;"></span>@(FmsOnboard.Core.DeviceStatusDisplay.Label("Green", Cfg.RedAfterMinutes))</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#382b10;border-color:#8c6a1f;"></span>@(FmsOnboard.Core.DeviceStatusDisplay.Label("Yellow", Cfg.RedAfterMinutes))</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#3b1e10;border-color:#8f4722;"></span>@(FmsOnboard.Core.DeviceStatusDisplay.Label("Orange", Cfg.RedAfterMinutes))</span>
+        <span class="legend-item"><span class="leg-dot" style="background:#3b141b;border-color:#8f2d3f;"></span>@(FmsOnboard.Core.DeviceStatusDisplay.Label("Red", Cfg.RedAfterMinutes))</span>
         <span class="legend-item"><span class="leg-dot" style="background:#1a1d24;border-color:#323744;"></span>Tidak ada IP / N/A</span>
       </div>
       <div>OP: Operasional, HS: Health/Delay, R: Radio, D: Display, P: PLE, G: GPS Satelit (merah &le; @Cfg.GpsRedBelow, kuning &le; @Cfg.GpsYellowMax). Jam istirahat 12:00-13:00 serta unit delay/BD/IDWP dikecualikan dari availability. Klik card unit untuk detail perangkat, Cycle &amp; Payload.</div>
@@ -705,6 +705,7 @@
   <script>
     const GPS_RED_BELOW = Number(@Cfg.GpsRedBelow);
     const GPS_YELLOW_MAX = Number(@Cfg.GpsYellowMax);
+    const RED_AFTER_MINUTES = Number(@Cfg.RedAfterMinutes);
     const GROUP_ORDER = ["NEED_CHECK", "MONITORING", "BREAKDOWN", "NORMAL"];
 
     let allUnits = [], activeChip = "ALL", activeStatusFilter = null, searchQuery = "", lastSig = "", selectedOid = null;
@@ -714,21 +715,6 @@
     let cyclePayloadData = { units: {}, overall: null };
     const cardSnap = new Map();
     const cardElements = new Map();
-
-    const RTO_STORAGE_KEY = "fms_rto_since_v1";
-    const rtoSinceMap = new Map();
-    try {
-      const saved = JSON.parse(localStorage.getItem(RTO_STORAGE_KEY) || "{}");
-      for (const [k, v] of Object.entries(saved)) {
-        if (typeof v === "number" && v > 0) rtoSinceMap.set(k, v);
-      }
-    } catch { }
-
-    function saveRtoMap() {
-      try {
-        localStorage.setItem(RTO_STORAGE_KEY, JSON.stringify(Object.fromEntries(rtoSinceMap)));
-      } catch { }
-    }
 
     function escapeHtml(str) {
       return String(str ?? "")
@@ -752,49 +738,19 @@
     function resolveUnitRto(u) {
       const p = u.ping || {};
       const rtoKeys = ["R", "D", "P"].filter(k => p[k] && p[k].status === "Red");
-      const key = String(u.OID);
-      if (rtoKeys.length === 0) {
-        if (rtoSinceMap.delete(key)) saveRtoMap();
-        return null;
-      }
+      if (rtoKeys.length === 0) return null;
 
-      let maxSec = null;
-      for (const k of rtoKeys) {
-        const d = p[k];
-        const secVal = d.rto_seconds ?? d.down_seconds ?? d.downtime_seconds ?? d.offline_seconds ?? u.rto_seconds;
-        if (secVal !== undefined && secVal !== null && !Number.isNaN(Number(secVal)) && Number(secVal) > 0) {
-          maxSec = Math.max(maxSec ?? 0, Number(secVal));
-          continue;
-        }
-        const minVal = d.rto_minutes ?? d.down_minutes ?? u.rto_minutes;
-        if (minVal !== undefined && minVal !== null && !Number.isNaN(Number(minVal)) && Number(minVal) > 0) {
-          maxSec = Math.max(maxSec ?? 0, Number(minVal) * 60);
-          continue;
-        }
-        const tsRaw = d.rto_since ?? d.down_since ?? d.offline_since ?? d.last_ok_utc ?? d.last_seen_utc ?? u.rto_since;
-        if (tsRaw) {
-          const parsed = typeof tsRaw === "number" ? tsRaw : Date.parse(String(tsRaw));
-          if (!Number.isNaN(parsed) && parsed > 0) {
-            maxSec = Math.max(maxSec ?? 0, Math.floor((Date.now() - parsed) / 1000));
-          }
-        }
-      }
+      const maxSec = Math.max(...rtoKeys.map(k => Number(p[k].rto_seconds) || 0));
+      const label = maxSec > 0 ? `RTO ${formatRtoDuration(maxSec)}` : "RTO";
+      return { label, detail: `${label} (${rtoKeys.join(", ")})` };
+    }
 
-      if (maxSec === null) {
-        let since = rtoSinceMap.get(key);
-        if (!since) {
-          since = Date.now();
-          rtoSinceMap.set(key, since);
-          saveRtoMap();
-        }
-        maxSec = Math.floor((Date.now() - since) / 1000);
-      }
-
-      const dur = formatRtoDuration(maxSec);
-      return {
-        label: `RTO ${dur}`,
-        detail: `RTO ${dur} (${rtoKeys.join(", ")})`
-      };
+    function statusLabel(status) {
+      if (status === "Green") return "Reply";
+      if (status === "Yellow") return "Intermittent";
+      if (status === "Orange") return `Putus < ${RED_AFTER_MINUTES} menit`;
+      if (status === "Red") return "RTO";
+      return status || "N/A";
     }
 
     function getUnitPrefix(name) {
@@ -1027,7 +983,7 @@
         const lossTxt = d && d.loss_pct !== null && d.loss_pct !== undefined && !Number.isNaN(Number(d.loss_pct))
           ? `${Number(d.loss_pct).toFixed(1)}%`
           : "-";
-        return `<tr><td><strong>${escapeHtml(k)}</strong></td><td class="num">${d ? escapeHtml(d.ip) : "-"}</td><td class="num">${d ? escapeHtml(d.status) : "N/A"}</td><td class="num">${d ? fmtPct(d.availability_pct) : "N/A"}</td><td class="num">${lossTxt}</td></tr>`;
+        return `<tr><td><strong>${escapeHtml(k)}</strong></td><td class="num">${d ? escapeHtml(d.ip) : "-"}</td><td class="num">${d ? escapeHtml(statusLabel(d.status)) : "N/A"}</td><td class="num">${d ? fmtPct(d.availability_pct) : "N/A"}</td><td class="num">${lossTxt}</td></tr>`;
       }).join("");
       const satTxt = escapeHtml(u.GPS_SATELLITES ?? "NULL");
 
@@ -1106,10 +1062,6 @@
 
     refreshCyclePayload();
     setInterval(refreshCyclePayload, 30000);
-
-    setInterval(() => {
-      if (allUnits.length > 0 && rtoSinceMap.size > 0) renderGrid();
-    }, 15000);
 
     if (typeof signalR !== "undefined") {
       const conn = new signalR.HubConnectionBuilder()
