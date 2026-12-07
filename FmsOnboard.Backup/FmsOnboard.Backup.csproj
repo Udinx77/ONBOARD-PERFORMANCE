@@ -8,4 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FmsOnboard.Core\FmsOnboard.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="start_backup.bat" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

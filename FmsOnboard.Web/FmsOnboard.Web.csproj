@@ -7,4 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FmsOnboard.Core\FmsOnboard.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="start_web.bat" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

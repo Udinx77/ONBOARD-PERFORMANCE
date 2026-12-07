@@ -132,10 +132,22 @@ dotnet publish FmsOnboard.Web/FmsOnboard.Web.csproj -c Release -o C:\FmsOnboard\
 
 # Publish service Collector
 dotnet publish FmsOnboard.Collector/FmsOnboard.Collector.csproj -c Release -o C:\FmsOnboard\collector
+
+# Publish alat backup database
+dotnet publish FmsOnboard.Backup/FmsOnboard.Backup.csproj -c Release -o C:\FmsOnboard\backup
 ```
 
+#### PC Deploy dengan CrowdStrike Falcon
+PC deploy tidak dapat menjalankan file `.exe` aplikasi. Hanya `dotnet.exe` milik Microsoft yang dipakai.
+
+- Biarkan `UseAppHost=false` pada Web, Collector, dan Backup. Jangan publish self-contained atau single-file.
+- Jalankan lewat `start_web.bat`, `start_collector.bat`, dan `start_backup.bat`. Ketiganya ikut ke folder publish.
+- PC deploy membutuhkan ASP.NET Core Runtime 8.0.
+- Publish di PC pengembangan, lalu **timpa** file di folder server. Jangan kosongkan foldernya: `.env`, file `.sql`, `machine_map_cache.json`, dan database harus tetap ada. Jika file `.bat` di server sudah Anda ubah sendiri, simpan dulu sebelum menimpa.
+- `.env` di folder backup harus berisi `DB_FILE` yang menunjuk ke database yang sama dengan Collector. Jika tidak, backup gagal dengan pesan "Database tidak ditemukan".
+
 ### 3. Menjalankan Aplikasi
-Pastikan `FmsOnboard.Collector` berjalan terlebih dahulu untuk mengisi data ping ke SQLite, kemudian jalankan `FmsOnboard.Web` (melalui Windows Service, IIS, atau skrip `.bat` launcher). Akses dashboard melalui browser pada alamat `http://<server-ip>:5001`.
+Pastikan `FmsOnboard.Collector` berjalan terlebih dahulu untuk mengisi data ping ke SQLite (`start_collector.bat`), kemudian jalankan `FmsOnboard.Web` (`start_web.bat`). Akses dashboard melalui browser pada alamat `http://<server-ip>:5001`. Backup database dijalankan dengan `start_backup.bat`.
 
 ### 4. Upgrade dari Aturan Status Lama
 Aturan status lama memakai `FAILURE_LOSS_THRESHOLD_PERCENT=40` dan `RED_AFTER_MINUTES=15`. Nilai di `.env` mengalahkan nilai bawaan aplikasi.
