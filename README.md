@@ -143,6 +143,8 @@ PC deploy tidak dapat menjalankan file `.exe` aplikasi. Hanya `dotnet.exe` milik
 - Biarkan `UseAppHost=false` pada Web, Collector, dan Backup. Jangan publish self-contained atau single-file.
 - Jalankan lewat `start_web.bat`, `start_collector.bat`, dan `start_backup.bat`. Ketiganya ikut ke folder publish.
 - PC deploy membutuhkan ASP.NET Core Runtime 8.0.
+- `query_machine_ips.sql` ikut ke folder publish Web dan Collector, dan menimpa versi lama di server bila file di source lebih baru. Jika Anda pernah mengubah query itu langsung di server, simpan dulu.
+- `.env` dan `query_gps.sql` tidak ada di repository. Salin sendiri ke folder server.
 - Publish di PC pengembangan, lalu **timpa** file di folder server. Jangan kosongkan foldernya: `.env`, file `.sql`, `machine_map_cache.json`, dan database harus tetap ada. Jika file `.bat` di server sudah Anda ubah sendiri, simpan dulu sebelum menimpa.
 - `.env` di folder backup harus berisi `DB_FILE` yang menunjuk ke database yang sama dengan Collector. Jika tidak, backup gagal dengan pesan "Database tidak ditemukan".
 
