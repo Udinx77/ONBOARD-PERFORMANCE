@@ -229,6 +229,23 @@ app.MapGet("/api/availability/hourly", (AppConfig c, string? date, ILogger<Progr
     }
 });
 
+app.MapGet("/api/units/{oid:long}/history", (AppConfig c, long oid, string? date, ILogger<Program> log) =>
+{
+    if (!TryResolveReportDate(c, date, out var reportDate, out var err))
+        return Results.BadRequest(new { error = err });
+
+    try
+    {
+        double nowTs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        return Results.Json(UnitHistoryService.Build(c, oid, reportDate, nowTs));
+    }
+    catch (Exception ex)
+    {
+        log.LogError(ex, "Gagal memuat riwayat unit {Oid} untuk {Date}", oid, reportDate);
+        return Results.Problem("Gagal memuat riwayat unit.", statusCode: 500);
+    }
+});
+
 app.MapGet("/api/availability/cycle-payload", (HttpContext ctx, AppConfig c, ILogger<Program> log) =>
 {
     if (!TryResolveReportDate(c, ctx.Request.Query["date"].ToString(), out var targetDate, out var err))

@@ -345,7 +345,7 @@ WITH UnitCycleSummary AS (
         SUM(CASE WHEN C.CREATIONMODE BETWEEN 2 AND 6 THEN 1 ELSE 0 END) AS EditCycle,
         SUM(CASE WHEN C.PAYLOAD >= @MinPayload THEN 1 ELSE 0 END) AS PayloadGood,
         SUM(CASE WHEN C.PAYLOAD < @MinPayload OR C.PAYLOAD IS NULL THEN 1 ELSE 0 END) AS PayloadBad
-    FROM [mshist_rep].[dbo].[CYCLE] C WITH (INDEX(idx_STARTTIME_UTC), NOLOCK)
+    FROM [mshist_rep].[dbo].[CYCLE] C WITH (NOLOCK)
     WHERE
         C.STARTTIME_UTC >= @start_utc
         AND C.STARTTIME_UTC < @end_utc
@@ -869,114 +869,102 @@ FROM UnitCycleSummary;";
       font-weight: 700;
     }
 
-    .trend-panel {
+    .hb-panel {
       background: var(--bg-topbar);
       border: 1px solid var(--border-subtle);
       border-radius: 10px;
-      padding: 14px 16px 12px;
+      padding: 16px;
       margin-bottom: 20px;
     }
-    .trend-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .trend-title-wrap {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .trend-title {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+    .hb-title {
+      font-size: 16px;
+      font-weight: 600;
       color: var(--text-primary);
+      margin-bottom: 4px;
     }
-    .trend-sub {
-      font-family: var(--font-mono);
-      font-size: 11px;
+    .hb-sub {
+      font-size: 12px;
+      line-height: 1.5;
       color: var(--text-muted);
     }
-    .trend-legend {
+    .hb-board {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 12px;
     }
-    .legend-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 9px;
-      border-radius: 5px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-    }
-    .legend-swatch {
-      width: 12px;
-      height: 3px;
-      border-radius: 2px;
-      display: inline-block;
-    }
-    .trend-canvas-wrap {
-      position: relative;
+    .hb-table {
       width: 100%;
-    }
-    .trend-svg {
-      width: 100%;
-      height: 235px;
-      display: block;
-      overflow: visible;
-    }
-    .trend-grid-line {
-      stroke: #22252c;
-      stroke-width: 1;
-    }
-    .trend-grid-line.zero {
-      stroke: #3f4452;
-    }
-    .trend-axis-label {
-      fill: #9499a6;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 2px;
       font-family: var(--font-mono);
-      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hb-table th,
+    .hb-table td {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
       font-weight: 600;
+      letter-spacing: 0;
+      text-transform: none;
+      text-align: center;
     }
-    .trend-line {
-      fill: none;
-      stroke-width: 2.2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
+    .hb-table th { padding: 4px 0; }
+    .hb-table tbody th,
+    .hb-table tfoot th {
+      text-align: left;
+      color: var(--text-secondary);
     }
-    .trend-line-r { stroke: #38bdf8; }
-    .trend-line-d { stroke: #facc15; }
-    .trend-line-p { stroke: #4ade80; }
-    .trend-tooltip {
-      position: absolute;
-      top: 8px;
-      right: 10px;
-      background: #101216;
-      border: 1px solid var(--border-hover);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-family: var(--font-mono);
+    .hb-table tbody tr:hover { background: transparent; }
+    .hb-table tbody td { height: 40px; background: var(--bg-card); border-radius: 4px; }
+    .hb-table tbody td.hb-future,
+    .hb-table tbody td.hb-sum { background: transparent; }
+    .hb-table td.hb-sum { font-size: 11px; color: var(--text-secondary); white-space: normal; }
+    .hb-table tbody td.hb-break {
       font-size: 11px;
-      color: var(--text-primary);
-      pointer-events: none;
-      display: none;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      z-index: 5;
+      background: repeating-linear-gradient(45deg, var(--bg-card) 0 4px, var(--bg-card-elevated) 4px 8px);
     }
-    .trend-tooltip.visible {
-      display: inline-flex;
+    .hb-across td.hb-break span { writing-mode: vertical-rl; transform: rotate(180deg); }
+    .hb-col-name { width: 72px; }
+    .hb-col-sum { width: 104px; }
+    .hb-down .hb-col-name { width: 56px; }
+    .hb-cell {
+      display: block;
+      width: 100%;
+      height: 40px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      cursor: pointer;
+    }
+    .hb-cell:hover { border-color: var(--border-hover); }
+    .hb-cell.fail {
+      background: var(--crit-bg);
+      border-color: var(--crit-border);
+      color: var(--crit-text);
+      font-weight: 800;
+    }
+    .hb-cell.running { border: 1px dashed var(--text-muted); }
+    .hb-cell:focus-visible,
+    .hb-cell[aria-pressed="true"] {
+      outline: 2px solid var(--text-primary);
+      outline-offset: -2px;
+    }
+    .hb-board:not([data-mode="wide"]) tbody td,
+    .hb-board:not([data-mode="wide"]) .hb-cell { height: 44px; }
+    .hb-detail {
+      min-height: 18px;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
     }
     .tone-ok { color: var(--ok-text); }
     .tone-warn { color: var(--warn-text); }
@@ -1432,25 +1420,12 @@ FROM UnitCycleSummary;";
           </div>
         </section>
 
-        <section class="trend-panel" aria-label="Grafik Availability Perangkat R, D, P Per Jam">
-          <div class="trend-head">
-            <div class="trend-title-wrap">
-              <h2 class="trend-title">Tren Availability Perangkat (Radio, Display, PLE)</h2>
-              <span id="trendMetaText" class="trend-sub">Rentang 00:00 - 23:00 | Tanggal @selectedDateStr | Memuat data ping per jam...</span>
-            </div>
-            <div class="trend-legend" aria-label="Legenda Perangkat">
-              <span class="legend-pill" style="color:#7dd3fc;border-color:#28687d;"><span class="legend-swatch" style="background:#38bdf8;"></span>R (Radio): <strong id="legLatestR">--</strong></span>
-              <span class="legend-pill" style="color:#fde68a;border-color:#7c6522;"><span class="legend-swatch" style="background:#facc15;"></span>D (Display): <strong id="legLatestD">--</strong></span>
-              <span class="legend-pill" style="color:#86efac;border-color:#2e6f49;"><span class="legend-swatch" style="background:#4ade80;"></span>P (PLE): <strong id="legLatestP">--</strong></span>
-            </div>
-          </div>
-
-          <div class="trend-canvas-wrap">
-            <div id="trendTooltip" class="trend-tooltip" role="status"></div>
-            <svg id="rdpTrendSvg" class="trend-svg" viewBox="0 0 1080 235" role="img" aria-label="Grafik garis availability Radio, Display, dan PLE dari 100 persen hingga 0 persen berdasarkan jam">
-              <text x="540" y="120" text-anchor="middle" class="trend-axis-label">Memuat data grafik per jam...</text>
-            </svg>
-          </div>
+        <section class="hb-panel" aria-labelledby="hourBoardTitle">
+          <h2 id="hourBoardTitle" class="hb-title">Availability per jam</h2>
+          <p class="hb-sub">Tanggal @selectedDateStr. Merah berarti di bawah 98%. Menit istirahat, delay, dan BD tidak dihitung.</p>
+          <p id="hourBoardMeta" class="hb-sub">Memuat data per jam...</p>
+          <div id="hourBoard" class="hb-board"></div>
+          <p id="hourBoardDetail" class="hb-detail" aria-live="polite"></p>
         </section>
 
         <section aria-label="Ranking Availability Unit">
@@ -1876,181 +1851,126 @@ FROM UnitCycleSummary;";
       }
     }
 
-    const trendSvgEl = document.getElementById("rdpTrendSvg");
-    const trendTooltipEl = document.getElementById("trendTooltip");
-    if (trendSvgEl && trendTooltipEl) {
-      trendSvgEl.addEventListener("mouseleave", () => {
-        trendTooltipEl.classList.remove("visible");
-      });
+    const boardEl = document.getElementById("hourBoard");
+    const boardMetaEl = document.getElementById("hourBoardMeta");
+    const boardDetailEl = document.getElementById("hourBoardDetail");
+    const BOARD_DEVICES = [["R", "Radio"], ["D", "Display"], ["P", "PLE"]];
+    let boardData = null;
+    let boardPick = null;
+
+    const hasValue = v => v !== null && v !== undefined;
+    // Dipotong, bukan dibulatkan: 97.96 tidak boleh terbaca 98.0.
+    const cellText = v => v >= 100 ? "100" : (Math.floor(Math.round(v * 100) / 10) / 10).toFixed(1);
+    const boardModeFor = width => width >= 1040 ? "wide" : width >= 600 ? "split" : "tall";
+
+    function hourState(h) {
+      if (h.is_break) return "break";
+      const now = boardData.current_hour;
+      if (hasValue(now) && h.hour > now) return "future";
+      return hasValue(now) && h.hour === now ? "running" : "past";
     }
 
-    function renderRdpTrendChart(payload) {
-      const svg = trendSvgEl;
-      const metaEl = document.getElementById("trendMetaText");
-      const tooltipEl = trendTooltipEl;
-      if (!svg) return;
-
-      const ns = "http://www.w3.org/2000/svg";
-      const rectW = Math.max(320, Math.round(svg.getBoundingClientRect().width || 1080));
-      const W = rectW, H = 235;
-      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-
-      if (!payload || !Array.isArray(payload.hours) || payload.hours.length === 0) {
-        svg.innerHTML = "";
-        const emptyTxt = document.createElementNS(ns, "text");
-        emptyTxt.setAttribute("x", String(Math.round(W / 2)));
-        emptyTxt.setAttribute("y", "120");
-        emptyTxt.setAttribute("text-anchor", "middle");
-        emptyTxt.setAttribute("class", "trend-axis-label");
-        emptyTxt.textContent = "Belum ada sampel ping per jam pada tanggal ini.";
-        svg.appendChild(emptyTxt);
-        return;
-      }
-
-      const hours = payload.hours;
-      const maxIdx = Math.max(1, hours.length - 1);
-      const padL = 44, padR = 16, padT = 16, padB = 30;
-      const plotW = W - padL - padR;
-      const plotH = H - padT - padB;
-
-      const xFor = i => padL + (i / maxIdx) * plotW;
-      const yFor = pct => padT + ((100 - Math.max(0, Math.min(100, pct))) / 100) * plotH;
-
-      svg.innerHTML = "";
-
-      [100, 75, 50, 25, 0].forEach(level => {
-        const y = yFor(level);
-        const line = document.createElementNS(ns, "line");
-        line.setAttribute("x1", String(padL));
-        line.setAttribute("x2", String(W - padR));
-        line.setAttribute("y1", y.toFixed(1));
-        line.setAttribute("y2", y.toFixed(1));
-        line.setAttribute("class", level === 0 ? "trend-grid-line zero" : "trend-grid-line");
-        svg.appendChild(line);
-
-        const lbl = document.createElementNS(ns, "text");
-        lbl.setAttribute("x", String(padL - 8));
-        lbl.setAttribute("y", (y + 3.5).toFixed(1));
-        lbl.setAttribute("text-anchor", "end");
-        lbl.setAttribute("class", "trend-axis-label");
-        lbl.textContent = `${level}%`;
-        svg.appendChild(lbl);
-      });
-
-      const step = W < 560 ? 4 : 2;
-      hours.forEach((h, idx) => {
-        const x = xFor(idx);
-        if (idx % step === 0 || idx === maxIdx) {
-          const vLine = document.createElementNS(ns, "line");
-          vLine.setAttribute("x1", x.toFixed(1));
-          vLine.setAttribute("x2", x.toFixed(1));
-          vLine.setAttribute("y1", String(padT));
-          vLine.setAttribute("y2", String(padT + plotH));
-          vLine.setAttribute("class", "trend-grid-line");
-          svg.appendChild(vLine);
-
-          const xLbl = document.createElementNS(ns, "text");
-          xLbl.setAttribute("x", x.toFixed(1));
-          xLbl.setAttribute("y", String(H - 8));
-          xLbl.setAttribute("text-anchor", idx === 0 ? "start" : (idx === maxIdx ? "end" : "middle"));
-          xLbl.setAttribute("class", "trend-axis-label");
-          xLbl.textContent = String(h.label ?? "");
-          svg.appendChild(xLbl);
-        }
-      });
-
-      const seriesDefs = [
-        { key: "R", cls: "trend-line-r", color: "#38bdf8", legId: "legLatestR" },
-        { key: "D", cls: "trend-line-d", color: "#facc15", legId: "legLatestD" },
-        { key: "P", cls: "trend-line-p", color: "#4ade80", legId: "legLatestP" }
-      ];
-
-      seriesDefs.forEach(s => {
-        let pathD = "";
-        let latestVal = null;
-
-        hours.forEach((h, idx) => {
-          const raw = h[s.key];
-          if (raw === null || raw === undefined || Number.isNaN(Number(raw))) return;
-          const val = Number(raw);
-          latestVal = val;
-          const x = xFor(idx).toFixed(1);
-          const y = yFor(val).toFixed(1);
-          pathD += (pathD === "" ? `M ${x} ${y}` : ` L ${x} ${y}`);
-        });
-
-        if (pathD !== "") {
-          const path = document.createElementNS(ns, "path");
-          path.setAttribute("d", pathD);
-          path.setAttribute("class", `trend-line ${s.cls}`);
-          svg.appendChild(path);
-        }
-
-        hours.forEach((h, idx) => {
-          const raw = h[s.key];
-          if (raw === null || raw === undefined || Number.isNaN(Number(raw))) return;
-          const val = Number(raw);
-          const dot = document.createElementNS(ns, "circle");
-          dot.setAttribute("cx", xFor(idx).toFixed(1));
-          dot.setAttribute("cy", yFor(val).toFixed(1));
-          dot.setAttribute("r", "3.2");
-          dot.setAttribute("fill", s.color);
-          dot.setAttribute("stroke", "#0b0c0e");
-          dot.setAttribute("stroke-width", "1.2");
-          svg.appendChild(dot);
-        });
-
-        const legEl = document.getElementById(s.legId);
-        if (legEl) legEl.textContent = latestVal !== null ? `${latestVal.toFixed(2)}%` : "N/A";
-      });
-
-      const colW = plotW / Math.max(1, hours.length);
-      hours.forEach((h, idx) => {
-        const hit = document.createElementNS(ns, "rect");
-        hit.setAttribute("x", Math.max(padL, xFor(idx) - colW / 2).toFixed(1));
-        hit.setAttribute("y", String(padT));
-        hit.setAttribute("width", colW.toFixed(1));
-        hit.setAttribute("height", String(plotH));
-        hit.setAttribute("fill", "transparent");
-        hit.style.cursor = "crosshair";
-        hit.addEventListener("mouseenter", () => {
-          if (!tooltipEl) return;
-          const fmt = v => (v !== null && v !== undefined && !Number.isNaN(Number(v))) ? `${Number(v).toFixed(2)}%` : "N/A";
-          const samplesNum = Number(h.samples ?? 0) || 0;
-          tooltipEl.innerHTML =
-            `<strong>${escapeHtml(h.label)}</strong>` +
-            `<span style="color:#7dd3fc;">R: ${fmt(h.R)}</span>` +
-            `<span style="color:#fde68a;">D: ${fmt(h.D)}</span>` +
-            `<span style="color:#86efac;">P: ${fmt(h.P)}</span>` +
-            `<span style="color:#9499a6;">(${samplesNum} ping)</span>`;
-          tooltipEl.classList.add("visible");
-        });
-        svg.appendChild(hit);
-      });
-
-      if (metaEl) {
-        const upd = payload.last_update ? `Update ping terakhir ${payload.last_update}` : "Menunggu sampel ping";
-        metaEl.textContent = `Rentang 00:00 - 23:00 | Tanggal ${payload.date || REPORT_DATE_ISO} | ${upd}`;
-      }
+    function boardCell(h, dev, name) {
+      const state = hourState(h);
+      const v = h[dev];
+      if (state === "future") return `<td class="hb-future"></td>`;
+      if (!hasValue(v)) return `<td aria-label="${h.label}, ${name}: tidak ada data">–</td>`;
+      const fail = v < boardData.target;
+      const cls = `hb-cell${fail ? " fail" : ""}${state === "running" ? " running" : ""}`;
+      const label = `${h.label}, ${name}: ${v.toFixed(2)}%${fail ? ", di bawah target" : ""}${state === "running" ? ", jam berjalan" : ""}`;
+      const picked = boardPick !== null && boardPick.hour === h.hour && boardPick.dev === dev;
+      return `<td><button type="button" class="${cls}" data-hour="${h.hour}" data-dev="${dev}" aria-pressed="${picked}" aria-label="${label}">${cellText(v)}</button></td>`;
     }
 
-    let lastTrendPayload = null;
-    window.addEventListener("resize", () => {
-      if (lastTrendPayload) renderRdpTrendChart(lastTrendPayload);
-    });
+    function failSummary(dev) {
+      const done = boardData.hours.filter(h => hourState(h) === "past" && hasValue(h[dev]));
+      if (done.length === 0) return "–";
+      return `${done.filter(h => h[dev] < boardData.target).length} dari ${done.length} jam`;
+    }
+
+    function acrossTable(hours, withSummary) {
+      const head = hours.map(h => `<th scope="col">${h.label.slice(0, 2)}</th>`).join("");
+      const rows = BOARD_DEVICES.map(([dev, name], row) => {
+        const cells = hours.map(h => {
+          if (!h.is_break) return boardCell(h, dev, name);
+          return row === 0 ? `<td class="hb-break" rowspan="${BOARD_DEVICES.length}"><span>Istirahat</span></td>` : "";
+        }).join("");
+        return `<tr><th scope="row">${name}</th>${cells}<td class="hb-sum">${withSummary ? failSummary(dev) : ""}</td></tr>`;
+      }).join("");
+      return `<table class="hb-table hb-across"><colgroup><col class="hb-col-name">${"<col>".repeat(hours.length)}<col class="hb-col-sum"></colgroup>` +
+        `<thead><tr><th scope="col">Jam</th>${head}<th scope="col">${withSummary ? "Gagal" : ""}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function downTable(hours) {
+      const head = BOARD_DEVICES.map(([, name]) => `<th scope="col">${name}</th>`).join("");
+      const rows = hours
+        .filter(h => !hasValue(boardData.current_hour) || h.hour <= boardData.current_hour)
+        .map(h => {
+          const cells = h.is_break
+            ? `<td class="hb-break" colspan="${BOARD_DEVICES.length}">Istirahat</td>`
+            : BOARD_DEVICES.map(([dev, name]) => boardCell(h, dev, name)).join("");
+          return `<tr><th scope="row">${h.label}</th>${cells}</tr>`;
+        }).join("");
+      const totals = BOARD_DEVICES.map(([dev]) => `<td class="hb-sum">${failSummary(dev)}</td>`).join("");
+      return `<table class="hb-table hb-down"><colgroup><col class="hb-col-name">${"<col>".repeat(BOARD_DEVICES.length)}</colgroup>` +
+        `<thead><tr><th scope="col">Jam</th>${head}</tr></thead><tbody>${rows}</tbody><tfoot><tr><th scope="row">Gagal</th>${totals}</tr></tfoot></table>`;
+    }
+
+    function showBoardDetail() {
+      const h = boardPick && boardData.hours[boardPick.hour];
+      let text = "Pilih sebuah angka untuk melihat rinciannya.";
+      if (h && hasValue(h[boardPick.dev])) {
+        const name = BOARD_DEVICES.find(d => d[0] === boardPick.dev)[1];
+        const checks = Number(h[`n${boardPick.dev}`]).toLocaleString("en-US");
+        text = `${h.label}, ${name}: ${h[boardPick.dev].toFixed(2)}% dari ${checks} pengecekan`;
+      }
+      if (boardDetailEl.textContent !== text) boardDetailEl.textContent = text;
+    }
+
+    function renderBoard() {
+      if (!boardData) return;
+      // Pembaruan berkala tidak boleh menghilangkan fokus keyboard.
+      const focused = boardEl.contains(document.activeElement) ? document.activeElement.dataset : null;
+      const mode = boardModeFor(boardEl.clientWidth);
+      const hours = boardData.hours;
+      boardEl.dataset.mode = mode;
+      boardEl.innerHTML = mode === "wide" ? acrossTable(hours, true)
+        : mode === "split" ? acrossTable(hours.slice(0, 12), false) + acrossTable(hours.slice(12), true)
+        : downTable(hours);
+      if (focused) boardEl.querySelector(`[data-hour="${focused.hour}"][data-dev="${focused.dev}"]`)?.focus({ preventScroll: true });
+      showBoardDetail();
+    }
+
+    function pickBoardCell(event) {
+      const cell = event.target.closest("button[data-hour]");
+      if (!cell) return;
+      boardPick = { hour: Number(cell.dataset.hour), dev: cell.dataset.dev };
+      boardEl.querySelectorAll(".hb-cell").forEach(b => b.setAttribute("aria-pressed", String(b === cell)));
+      showBoardDetail();
+    }
+
+    if (boardEl) {
+      boardEl.addEventListener("click", pickBoardCell);
+      boardEl.addEventListener("focusin", pickBoardCell);
+      new ResizeObserver(() => {
+        if (boardData && boardModeFor(boardEl.clientWidth) !== boardEl.dataset.mode) renderBoard();
+      }).observe(boardEl);
+    }
 
     async function refreshHourlyTrend() {
+      if (!boardEl) return;
       try {
         const res = await fetch(`/api/availability/hourly?date=${encodeURIComponent(REPORT_DATE_ISO)}`, { cache: "no-store" });
-        if (!res.ok) {
-          if (!lastTrendPayload) renderRdpTrendChart(null);
-          return;
-        }
-        const data = await res.json();
-        lastTrendPayload = data;
-        renderRdpTrendChart(data);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        boardData = await res.json();
+        renderBoard();
+        boardMetaEl.textContent = boardData.last_update
+          ? `Pengecekan terakhir ${boardData.last_update}.`
+          : "Belum ada pengecekan pada tanggal ini.";
       } catch {
-        if (!lastTrendPayload) renderRdpTrendChart(null);
+        boardMetaEl.textContent = boardData
+          ? "Pembaruan gagal. Angka di bawah adalah data terakhir yang diterima."
+          : "Data per jam gagal dimuat. Dicoba lagi dalam 15 detik.";
       }
     }
 

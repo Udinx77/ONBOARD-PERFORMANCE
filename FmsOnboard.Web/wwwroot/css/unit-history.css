@@ -1,0 +1,61 @@
+/* Riwayat sambungan di drawer unit. Semua kelas diawali uh- supaya tidak bentrok dengan CSS dashboard. */
+#drawerHistory {
+  --uh-crit: #e65c6e;
+  --uh-pressed: #252830;
+  margin-top: 28px;
+  color: var(--text-primary);
+  font: 13px/1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+#drawerHistory h3 { font-size: 13px; font-weight: 600; margin: 28px 0 8px; }
+.uh-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.uh-head h3 { margin: 0; font-size: 14px; }
+.uh-head label { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+.uh-head input {
+  min-height: 44px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
+  background: var(--bg-card); color: var(--text-primary); font: 500 13px var(--font-mono); color-scheme: dark;
+}
+.uh-say { margin: 16px 0; max-width: 60ch; color: var(--text-secondary); }
+.uh-state { margin: 24px 0; color: var(--text-secondary); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.uh-state button {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--border-subtle); border-radius: 8px;
+  background: var(--bg-card); color: var(--text-primary); font: 500 13px var(--font-sans); cursor: pointer;
+}
+.uh-seg {
+  display: flex; gap: 4px; background: var(--bg-card); border: 1px solid var(--border-subtle);
+  border-radius: 10px; padding: 4px; width: max-content; max-width: 100%;
+}
+.uh-seg button {
+  min-height: 44px; padding: 0 16px; border: 0; border-radius: 6px; background: none; color: var(--text-muted);
+  font: 500 13px var(--font-sans); cursor: pointer; transition: background-color .15s, color .15s;
+}
+.uh-seg button:hover { color: var(--text-primary); }
+.uh-seg button[aria-pressed="true"] { background: var(--uh-pressed); color: var(--text-primary); }
+.uh-panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 16px; margin-top: 12px; }
+.uh-read { min-height: 40px; color: var(--text-secondary); margin-bottom: 8px; }
+.uh-read b { font: 500 13px var(--font-mono); color: var(--text-primary); margin-right: 12px; }
+#drawerHistory svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; }
+#drawerHistory svg text { fill: var(--text-muted); font: 500 11px var(--font-mono); }
+.uh-reveal .uh-trace { stroke-dasharray: 1; animation: uh-trace .8s cubic-bezier(.2, 0, 0, 1) both; }
+.uh-reveal .uh-fill { animation: uh-fade .8s cubic-bezier(.2, 0, 0, 1) both; }
+@keyframes uh-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes uh-fade { from { opacity: 0; } }
+.uh-row {
+  display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: center; width: 100%; min-height: 44px;
+  padding: 4px 0; background: none; border: 0; color: var(--text-muted); font: 500 12px var(--font-sans);
+  text-align: left; cursor: pointer;
+}
+.uh-row:hover, .uh-row[aria-pressed="true"] { color: var(--text-primary); }
+.uh-events { list-style: none; margin: 0; padding: 0; }
+.uh-events li { display: flex; gap: 4px 16px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--border-subtle); }
+.uh-events time { font: 500 13px var(--font-mono); min-width: 160px; }
+.uh-events strong { font-weight: 500; color: var(--uh-crit); min-width: 72px; }
+.uh-events span { color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) {
+  .uh-reveal .uh-trace, .uh-reveal .uh-fill { animation: none; }
+  .uh-seg button { transition: none; }
+}
+@media (max-width: 600px) {
+  .uh-seg { width: 100%; }
+  .uh-seg button { flex: 1; padding: 0 4px; }
+}

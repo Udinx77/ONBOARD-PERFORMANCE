@@ -10,6 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
   <script src="/js/signalr.min.js"></script>
+  <link rel="stylesheet" href="/css/unit-history.css">
+  <script src="/js/unit-history.js" defer></script>
   <style>
     :root {
       --bg-canvas: #0b0c0e;
@@ -501,7 +503,7 @@
     }
     .drawer-backdrop.open { display: flex; }
     .drawer {
-      width: min(460px, 94vw);
+      width: min(960px, 100vw);
       background: var(--bg-topbar);
       border-left: 1px solid var(--border-subtle);
       height: 100%;
@@ -699,6 +701,7 @@
         <button type="button" id="drawerClose" class="btn">Tutup</button>
       </div>
       <div id="drawerBody"></div>
+      <section id="drawerHistory" data-timezone="@Cfg.TimezoneName" data-red-after="@Cfg.RedAfterMinutes"></section>
     </div>
   </div>
 
@@ -1009,10 +1012,12 @@
       lastDrawerTrigger = triggerEl || document.activeElement;
       renderDrawerContent(oid);
       document.getElementById("drawerBackdrop").classList.add("open");
+      UnitHistory.open(oid);
       document.getElementById("drawerClose").focus();
     }
     function closeDrawer() {
       selectedOid = null;
+      UnitHistory.close();
       document.getElementById("drawerBackdrop").classList.remove("open");
       if (lastDrawerTrigger && typeof lastDrawerTrigger.focus === "function") {
         lastDrawerTrigger.focus();

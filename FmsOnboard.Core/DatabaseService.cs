@@ -1222,6 +1222,12 @@ public static class DatabaseService
                 if (buckets.TryGetValue((h, dt), out var b)) samples += b.TotalCount;
             }
 
+            long Count(string dt) => buckets.TryGetValue((h, dt), out var b) ? b.TotalCount : 0;
+
+            // Hanya jam yang seluruhnya istirahat; jam yang terkena sebagian tetap punya angka.
+            bool isBreak = h * 60 >= breakStart.Hour * 60 + breakStart.Minute
+                && (h + 1) * 60 <= breakEnd.Hour * 60 + breakEnd.Minute;
+
             hours.Add(new Dictionary<string, object?>
             {
                 ["hour"] = h,
@@ -1229,6 +1235,10 @@ public static class DatabaseService
                 ["R"] = CalcPct("R"),
                 ["D"] = CalcPct("D"),
                 ["P"] = CalcPct("P"),
+                ["nR"] = Count("R"),
+                ["nD"] = Count("D"),
+                ["nP"] = Count("P"),
+                ["is_break"] = isBreak,
                 ["samples"] = samples
             });
         }
@@ -1240,10 +1250,15 @@ public static class DatabaseService
             lastUpdateLocal = TimeZoneInfo.ConvertTimeFromUtc(dtUtc, cfg.Timezone).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         }
 
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cfg.Timezone);
+
         return new Dictionary<string, object?>
         {
             ["date"] = dateIso,
             ["last_update"] = lastUpdateLocal,
+            // Syarat di RequirementsAvailability.md: minimal 98% per siklus 1 jam.
+            ["target"] = 98.0,
+            ["current_hour"] = reportDate == DateOnly.FromDateTime(nowLocal) ? nowLocal.Hour : null,
             ["hours"] = hours
         };
     }

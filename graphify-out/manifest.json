@@ -1,0 +1,290 @@
+{
+  "FmsOnboard.Backup/FmsOnboard.Backup.csproj": {
+    "mtime": 1796603999.880085,
+    "seen": 1796690481.35451,
+    "ast_hash": "db317ec444f23747e26469f56d606681",
+    "semantic_hash": "db317ec444f23747e26469f56d606681"
+  },
+  "FmsOnboard.Backup/Program.cs": {
+    "mtime": 1796603999.9055636,
+    "seen": 1796690481.354521,
+    "ast_hash": "04e2f0d00bc1bdfea4522f85c1adb67c",
+    "semantic_hash": "04e2f0d00bc1bdfea4522f85c1adb67c"
+  },
+  "FmsOnboard.Collector/CollectorWorker.cs": {
+    "mtime": 1796603999.950803,
+    "seen": 1796690481.3545263,
+    "ast_hash": "8d5fed4293538a394740775fe81617be",
+    "semantic_hash": "8d5fed4293538a394740775fe81617be"
+  },
+  "FmsOnboard.Collector/FmsOnboard.Collector.csproj": {
+    "mtime": 1796604000.1863108,
+    "seen": 1796690481.3545303,
+    "ast_hash": "95396fd6c52851719fed5cdadacfbb96",
+    "semantic_hash": "95396fd6c52851719fed5cdadacfbb96"
+  },
+  "FmsOnboard.Collector/Program.cs": {
+    "mtime": 1796604000.2153318,
+    "seen": 1796690481.3545344,
+    "ast_hash": "51e33b8d8bf1e188cb47e9a11a4d7bc5",
+    "semantic_hash": "51e33b8d8bf1e188cb47e9a11a4d7bc5"
+  },
+  "FmsOnboard.Collector/query_machine_ips.sql": {
+    "mtime": 1796603999.3465366,
+    "seen": 1796690481.3545382,
+    "ast_hash": "756bf5529b68723ac21ff9f23b55d51b",
+    "semantic_hash": "756bf5529b68723ac21ff9f23b55d51b"
+  },
+  "FmsOnboard.Core/AppConfig.cs": {
+    "mtime": 1796604000.3186967,
+    "seen": 1796690481.3545425,
+    "ast_hash": "6f02e13a330a052a8a606f9b2eb598ae",
+    "semantic_hash": "6f02e13a330a052a8a606f9b2eb598ae"
+  },
+  "FmsOnboard.Core/AvailabilityReportService.cs": {
+    "mtime": 1796604000.3486092,
+    "seen": 1796690481.3545465,
+    "ast_hash": "f1f1a6edced3996ae586c4ba37cc501c",
+    "semantic_hash": "f1f1a6edced3996ae586c4ba37cc501c"
+  },
+  "FmsOnboard.Core/DatabaseService.cs": {
+    "mtime": 1796614113.1675138,
+    "seen": 1796690481.3545504,
+    "ast_hash": "489d840005fff64a8945c8efd2314b51",
+    "semantic_hash": "489d840005fff64a8945c8efd2314b51"
+  },
+  "FmsOnboard.Core/DeviceStatusDisplay.cs": {
+    "mtime": 1796604000.5559986,
+    "seen": 1796690481.3545542,
+    "ast_hash": "0322b387e6be0334231da011cc692a74",
+    "semantic_hash": "0322b387e6be0334231da011cc692a74"
+  },
+  "FmsOnboard.Core/FmsOnboard.Core.csproj": {
+    "mtime": 1796604000.5852606,
+    "seen": 1796690481.354558,
+    "ast_hash": "d17989d62e54f9a3edf7eb2224dd712b",
+    "semantic_hash": "d17989d62e54f9a3edf7eb2224dd712b"
+  },
+  "FmsOnboard.Core/GpsMetricService.cs": {
+    "mtime": 1796604000.6224656,
+    "seen": 1796690481.354562,
+    "ast_hash": "5861da2ff753428167dd8c78bc77ec37",
+    "semantic_hash": "5861da2ff753428167dd8c78bc77ec37"
+  },
+  "FmsOnboard.Core/MachineMapService.cs": {
+    "mtime": 1796604000.6625373,
+    "seen": 1796690481.354566,
+    "ast_hash": "fcf1a444ae15da650a26527097add723",
+    "semantic_hash": "fcf1a444ae15da650a26527097add723"
+  },
+  "FmsOnboard.Core/Models.cs": {
+    "mtime": 1796604000.6980376,
+    "seen": 1796690481.35457,
+    "ast_hash": "d27e67f90db8f3c39a35bdc561805f13",
+    "semantic_hash": "d27e67f90db8f3c39a35bdc561805f13"
+  },
+  "FmsOnboard.Core/MonthlyReportService.cs": {
+    "mtime": 1796604000.72846,
+    "seen": 1796690481.354574,
+    "ast_hash": "7c6677af215696eb01123b46a956add2",
+    "semantic_hash": "7c6677af215696eb01123b46a956add2"
+  },
+  "FmsOnboard.Core/UnitHistoryService.cs": {
+    "mtime": 1796629687.3619697,
+    "seen": 1796690481.3545783,
+    "ast_hash": "1b3db4dbe418026efd59852ee37d8339",
+    "semantic_hash": "1b3db4dbe418026efd59852ee37d8339"
+  },
+  "FmsOnboard.Tests/DeviceStatusDisplayTests.cs": {
+    "mtime": 1796604000.7649987,
+    "seen": 1796690481.354582,
+    "ast_hash": "dc25aec2a8f17275e87cdb72d645f070",
+    "semantic_hash": "dc25aec2a8f17275e87cdb72d645f070"
+  },
+  "FmsOnboard.Tests/DeviceStatusRuleTests.cs": {
+    "mtime": 1796604000.795146,
+    "seen": 1796690481.3545861,
+    "ast_hash": "2b185590341c5989d6e57d384380db5e",
+    "semantic_hash": "2b185590341c5989d6e57d384380db5e"
+  },
+  "FmsOnboard.Tests/ExclusionTests.cs": {
+    "mtime": 1796604000.8228762,
+    "seen": 1796690481.35459,
+    "ast_hash": "6734d1e9162174f6f300a85653389fa5",
+    "semantic_hash": "6734d1e9162174f6f300a85653389fa5"
+  },
+  "FmsOnboard.Tests/FmsOnboard.Tests.csproj": {
+    "mtime": 1796604000.8561733,
+    "seen": 1796690481.3545938,
+    "ast_hash": "34bf5e84db106eb2c06d597b2e9ee2dc",
+    "semantic_hash": "34bf5e84db106eb2c06d597b2e9ee2dc"
+  },
+  "FmsOnboard.Tests/HourlyBoardTests.cs": {
+    "mtime": 1796614068.2150633,
+    "seen": 1796690481.3545976,
+    "ast_hash": "e1d88cdb08d231e572c44198095c2419",
+    "semantic_hash": "e1d88cdb08d231e572c44198095c2419"
+  },
+  "FmsOnboard.Tests/ReportDatesTests.cs": {
+    "mtime": 1796604000.8899028,
+    "seen": 1796690481.3546014,
+    "ast_hash": "dbaa71ae2bb0f7b0f75ed2c378ad93d1",
+    "semantic_hash": "dbaa71ae2bb0f7b0f75ed2c378ad93d1"
+  },
+  "FmsOnboard.Tests/ReportExclusionTests.cs": {
+    "mtime": 1796604000.9153297,
+    "seen": 1796690481.3546064,
+    "ast_hash": "b2185e9f3d5d93fddac7240f46775971",
+    "semantic_hash": "b2185e9f3d5d93fddac7240f46775971"
+  },
+  "FmsOnboard.Tests/UnitHistoryTests.cs": {
+    "mtime": 1796629659.1552916,
+    "seen": 1796690481.3546104,
+    "ast_hash": "6a13a345f8b78a6bfa583d0b8185abab",
+    "semantic_hash": "6a13a345f8b78a6bfa583d0b8185abab"
+  },
+  "FmsOnboard.Web/AuthMiddleware.cs": {
+    "mtime": 1796604000.9509494,
+    "seen": 1796690481.3546143,
+    "ast_hash": "e554b9effc721bb37b41d657771589dc",
+    "semantic_hash": "e554b9effc721bb37b41d657771589dc"
+  },
+  "FmsOnboard.Web/DashboardUpdaterService.cs": {
+    "mtime": 1796604000.9818854,
+    "seen": 1796690481.354618,
+    "ast_hash": "8680c6091f1cb61280f3380b55acf643",
+    "semantic_hash": "8680c6091f1cb61280f3380b55acf643"
+  },
+  "FmsOnboard.Web/FmsOnboard.Web.csproj": {
+    "mtime": 1796604001.015691,
+    "seen": 1796690481.3546221,
+    "ast_hash": "720fe5cb7037ebde91300cf6388f43d1",
+    "semantic_hash": "720fe5cb7037ebde91300cf6388f43d1"
+  },
+  "FmsOnboard.Web/Pages/Index.cshtml": {
+    "mtime": 1796687933.577202,
+    "seen": 1796690481.3546264,
+    "ast_hash": "1167b2cc3f707e972b660758c4105af3",
+    "semantic_hash": "1167b2cc3f707e972b660758c4105af3"
+  },
+  "FmsOnboard.Web/Pages/SqliteReport.cshtml": {
+    "mtime": 1796614190.5644083,
+    "seen": 1796690481.3546302,
+    "ast_hash": "d2ac641161b42e7ff8f984f81c6fa464",
+    "semantic_hash": "d2ac641161b42e7ff8f984f81c6fa464"
+  },
+  "FmsOnboard.Web/Program.cs": {
+    "mtime": 1796629687.611087,
+    "seen": 1796690481.354634,
+    "ast_hash": "bcf81bcb6fa71179537a7e5c0f9f83aa",
+    "semantic_hash": "bcf81bcb6fa71179537a7e5c0f9f83aa"
+  },
+  "FmsOnboard.Web/TelemetryHub.cs": {
+    "mtime": 1796604001.0943985,
+    "seen": 1796690481.3546379,
+    "ast_hash": "5f40b03dea0dec443f80a02ac9c5e2f4",
+    "semantic_hash": "5f40b03dea0dec443f80a02ac9c5e2f4"
+  },
+  "FmsOnboard.Web/query_machine_ips.sql": {
+    "mtime": 1796603999.3465366,
+    "seen": 1796690481.354642,
+    "ast_hash": "756bf5529b68723ac21ff9f23b55d51b",
+    "semantic_hash": "756bf5529b68723ac21ff9f23b55d51b"
+  },
+  "FmsOnboard.Web/wwwroot/css/unit-history.css": {
+    "mtime": 1796687837.0905292,
+    "seen": 1796690481.3546457,
+    "ast_hash": "74cd7be6dfae7ffc28a36ef76d325120",
+    "semantic_hash": "74cd7be6dfae7ffc28a36ef76d325120"
+  },
+  "FmsOnboard.Web/wwwroot/js/unit-history.js": {
+    "mtime": 1796688425.0533216,
+    "seen": 1796690481.3546495,
+    "ast_hash": "cc8d903c6f8cb8dd500d2f991887a264",
+    "semantic_hash": "cc8d903c6f8cb8dd500d2f991887a264"
+  },
+  "FmsOnboard.sln": {
+    "mtime": 1796603999.1893892,
+    "seen": 1796690481.3546534,
+    "ast_hash": "592d12ca23d21aaca5ccbf2cc469b597",
+    "semantic_hash": "592d12ca23d21aaca5ccbf2cc469b597"
+  },
+  "FmsOnboard/collector/query_machine_ips.sql": {
+    "mtime": 1796603999.3465366,
+    "seen": 1796690481.3546572,
+    "ast_hash": "756bf5529b68723ac21ff9f23b55d51b",
+    "semantic_hash": "756bf5529b68723ac21ff9f23b55d51b"
+  },
+  "package.json": {
+    "mtime": 1796603999.274888,
+    "seen": 1796690481.3546615,
+    "ast_hash": "b04d0c9b804588b8bbe208c94d5446eb",
+    "semantic_hash": "b04d0c9b804588b8bbe208c94d5446eb"
+  },
+  "query_machine_ips.sql": {
+    "mtime": 1796603999.3465366,
+    "seen": 1796690481.3546653,
+    "ast_hash": "756bf5529b68723ac21ff9f23b55d51b",
+    "semantic_hash": "756bf5529b68723ac21ff9f23b55d51b"
+  },
+  "README.md": {
+    "mtime": 1796603999.2135334,
+    "seen": 1796690481.354669,
+    "ast_hash": "c6effa32d3f67b539d7d8e629a481c36",
+    "semantic_hash": "c6effa32d3f67b539d7d8e629a481c36"
+  },
+  "RequirementsAvailability.md": {
+    "mtime": 1796603999.221084,
+    "seen": 1796690481.3546731,
+    "ast_hash": "2c59d9178c626f708c7ab97d6a0799f1",
+    "semantic_hash": "2c59d9178c626f708c7ab97d6a0799f1"
+  },
+  "docs/catatan-sesi-2026-12-08.md": {
+    "mtime": 1796690239.4264,
+    "seen": 1796690481.3546774,
+    "ast_hash": "783b1d8d3f87a36ae9087ffac27b9ab7",
+    "semantic_hash": "783b1d8d3f87a36ae9087ffac27b9ab7"
+  },
+  "docs/superpowers/plans/2026-12-05-akurasi-laporan.md": {
+    "mtime": 1796604001.8896961,
+    "seen": 1796690481.354681,
+    "ast_hash": "e4ea03f0295b337b807087f3d4e59ee3",
+    "semantic_hash": "e4ea03f0295b337b807087f3d4e59ee3"
+  },
+  "docs/superpowers/plans/2026-12-05-status-perangkat-availability.md": {
+    "mtime": 1796604001.907419,
+    "seen": 1796690481.354685,
+    "ast_hash": "3714b4f6dc658bed00b94e38ad75f008",
+    "semantic_hash": "3714b4f6dc658bed00b94e38ad75f008"
+  },
+  "docs/superpowers/plans/2026-12-07-papan-availability-per-jam.md": {
+    "mtime": 1796614068.0549202,
+    "seen": 1796690481.3546898,
+    "ast_hash": "2c10e71c3b0c0fa4028d2678015a3a52",
+    "semantic_hash": "2c10e71c3b0c0fa4028d2678015a3a52"
+  },
+  "docs/superpowers/plans/2026-12-07-riwayat-ping-unit.md": {
+    "mtime": 1796629524.39895,
+    "seen": 1796690481.354694,
+    "ast_hash": "578a2548403d3de5bb9589aa92e351da",
+    "semantic_hash": "578a2548403d3de5bb9589aa92e351da"
+  },
+  "docs/superpowers/specs/2026-12-04-status-perangkat-availability-design.md": {
+    "mtime": 1796604001.9368896,
+    "seen": 1796690481.3546977,
+    "ast_hash": "491a6fb5f7d2c55cf5efab942af8d4e3",
+    "semantic_hash": "491a6fb5f7d2c55cf5efab942af8d4e3"
+  },
+  "docs/superpowers/specs/2026-12-07-papan-availability-per-jam-design.md": {
+    "mtime": 1796614005.5786245,
+    "seen": 1796690481.3547015,
+    "ast_hash": "186567302a1fefecdac4082050f65fed",
+    "semantic_hash": "186567302a1fefecdac4082050f65fed"
+  },
+  "docs/superpowers/specs/2026-12-07-riwayat-ping-unit-design.md": {
+    "mtime": 1796629160.1845007,
+    "seen": 1796690481.3547053,
+    "ast_hash": "57abdd73b5afb1ad03d70a9f576424d9",
+    "semantic_hash": "57abdd73b5afb1ad03d70a9f576424d9"
+  }
+}
